@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DuayChai Station POS</title>
+<meta name="description" content="DuayChai Station POS: a staff ordering app for a Lao coffee shop, on tablet and phone. Lao interface, kip, VAT 10%, cash / card / LaoQR.">
+<meta name="theme-color" content="#f1f0ec">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<meta property="og:title" content="DuayChai Station POS">
+<meta property="og:description" content="Staff ordering app for a Lao coffee shop: menu, drink options, order, cash / card / LaoQR checkout. Live demo, PIN 1234.">
+<meta property="og:image" content="https://kiml3ank.github.io/DuayChai-Station-POS/assets/icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Noto+Sans+Lao:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=5">
+</head>
+<body>
+
+<!-- ============ 1. LOG IN ============ -->
+<section class="screen login" id="screen-login" aria-label="ເຂົ້າສູ່ລະບົບ">
+  <div class="login-brand">
+    <div class="brand-frame"><img src="assets/logo.png" alt="DuayChai Station" width="715" height="376"></div>
+    <p class="muted small">ລະບົບຮັບອໍເດີ · ພະນັກງານ</p>
+  </div>
+  <div class="login-panel">
+    <div class="login-box">
+      <h1 class="h-lao">ເຂົ້າສູ່ລະບົບ</h1>
+      <p class="muted small">ເລືອກຊື່ ແລ້ວໃສ່ລະຫັດ PIN 4 ຕົວ</p>
+      <div class="staff" id="staff-list" role="radiogroup" aria-label="ພະນັກງານ"></div>
+      <div class="pin-dots" id="pin-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <p class="pin-msg" id="pin-msg" role="status" aria-live="polite">PIN ທົດລອງ: 1234</p>
+      <div class="keypad" id="pin-pad"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2–4. MENU + ORDER ============ -->
+<section class="screen pos" id="screen-pos" hidden>
+  <nav class="sidebar" aria-label="ໝວດເມນູ">
+    <img class="side-logo" src="assets/logo.png" alt="DuayChai Station">
+    <div class="side-cats" id="side-cats"></div>
+  </nav>
+
+  <main class="menu-col">
+    <header class="menu-head">
+      <img class="head-logo" src="assets/logo.png" alt="">
+      <div class="head-title">
+        <h1 class="h-serif">DuayChai Station</h1>
+        <p class="muted small" id="head-sub"></p>
+      </div>
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="search" placeholder="ຄົ້ນຫາເຄື່ອງດື່ມ" aria-label="ຄົ້ນຫາເຄື່ອງດື່ມ">
+      </label>
+      <button type="button" class="pill-btn" id="logout"><span class="avatar" id="avatar"></span>ອອກ</button>
+    </header>
+    <div class="chip-cats" id="chip-cats" aria-label="ໝວດເມນູ"></div>
+    <div class="cards" id="cards"></div>
+    <p class="empty muted" id="no-results" hidden>ບໍ່ພົບເຄື່ອງດື່ມ</p>
+  </main>
+
+  <aside class="order-col" id="order-col" aria-label="ອໍເດີປັດຈຸບັນ">
+    <div class="order-head">
+      <div>
+        <h2 class="h-serif">ອໍເດີປັດຈຸບັນ</h2>
+        <p class="muted small" id="order-sub"></p>
+      </div>
+      <button type="button" class="text-btn" id="clear-order">ລ້າງ</button>
+      <button type="button" class="icon-btn close-sheet" id="close-order" aria-label="ປິດ">✕</button>
+    </div>
+    <div class="segment" role="radiogroup" aria-label="ປະເພດອໍເດີ">
+      <button type="button" data-mode="dine" aria-pressed="true">ກິນຢູ່ຮ້ານ</button>
+      <button type="button" data-mode="take" aria-pressed="false">ກັບບ້ານ</button>
+    </div>
+    <input class="field" id="order-ref" placeholder="ເລກໂຕະ" aria-label="ເລກໂຕະ">
+    <div class="lines" id="lines"></div>
+    <div class="order-foot">
+      <div class="row muted small"><span>ຈຳນວນ</span><span id="sum-count">0 ລາຍການ</span></div>
+      <div class="row muted small"><span>ລວມ VAT 10% ແລ້ວ</span><span id="sum-vat">₭0</span></div>
+      <div class="row total"><span>ລວມທັງໝົດ</span><b class="num" id="sum-total">₭0</b></div>
+      <button type="button" class="primary" id="charge" disabled>ເກັບເງິນ ₭0</button>
+    </div>
+  </aside>
+  <button type="button" class="order-bar" id="order-bar" hidden><span id="bar-label"></span><b id="bar-total"></b></button>
+  <div class="scrim" id="order-scrim" hidden></div>
+</section>
+
+<!-- ============ 5–6. CHECKOUT ============ -->
+<section class="screen checkout" id="screen-checkout" hidden>
+  <header class="co-head">
+    <button type="button" class="icon-btn" id="co-back" aria-label="ກັບຄືນ">‹</button>
+    <div><h1 class="h-lao">ຊຳລະເງິນ</h1><p class="muted small" id="co-sub"></p></div>
+  </header>
+  <div class="co-body">
+    <div class="card co-summary">
+      <p class="muted small">ສະຫຼຸບອໍເດີ</p>
+      <div id="co-lines"></div>
+      <div class="row muted small sep"><span>ລວມ VAT 10% ແລ້ວ</span><span id="co-vat"></span></div>
+      <div class="row total"><span>ຍອດທີ່ຕ້ອງຊຳລະ</span><b class="num big" id="co-total"></b></div>
+    </div>
+    <div class="co-pay">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-method="cash" aria-selected="true">ເງິນສົດ</button>
+        <button type="button" role="tab" data-method="card" aria-selected="false">ບັດ</button>
+        <button type="button" role="tab" data-method="qr" aria-selected="false">LaoQR</button>
+      </div>
+      <div class="pay-panel" id="pay-cash">
+        <div class="card received"><span class="muted small">ຮັບເງິນ</span><b class="num big" id="received">₭0</b></div>
+        <div class="quick" id="quick"></div>
+        <div class="keypad" id="cash-pad"></div>
+        <div class="row change"><span>ເງິນທອນ</span><b class="num" id="change">₭0</b></div>
+      </div>
+      <div class="pay-panel center" id="pay-card" hidden>
+        <svg class="pay-icon" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="11" width="38" height="26" rx="4"/><path d="M5 19h38M11 30h8"/></svg>
+        <p class="h-lao">ແຕະ, ສຽບ ຫຼື ຮູດບັດ</p>
+        <p class="muted small" id="card-text"></p>
+      </div>
+      <div class="pay-panel center" id="pay-qr" hidden>
+        <div class="qr" id="qr" aria-label="LaoQR code"></div>
+        <p class="h-lao" id="qr-amount"></p>
+        <p class="muted small">ໃຫ້ລູກຄ້າສະແກນ ແລ້ວກົດຢືນຢັນເມື່ອເຫັນສະລິບໂອນເງິນ.</p>
+        <p class="demo-note">QR ຕົວຢ່າງ · demo only, not a real payment code</p>
+      </div>
+      <button type="button" class="primary" id="confirm-pay" disabled>ຢືນຢັນການຊຳລະ</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 7. DONE ============ -->
+<section class="screen done" id="screen-done" hidden>
+  <div class="done-box">
+    <span class="check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+    <h1 class="h-lao" id="done-title"></h1>
+    <p class="muted small" id="done-sub"></p>
+    <button type="button" class="primary pill" id="new-order">ອໍເດີໃໝ່</button>
+  </div>
+</section>
+
+<!-- ============ CUSTOMIZE SHEET ============ -->
+<div class="scrim" id="sheet-scrim" hidden></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+  <div class="sheet-head">
+    <div><h2 class="h-lao" id="sheet-title"></h2><p class="muted small" id="sheet-sub"></p></div>
+    <button type="button" class="icon-btn" id="sheet-close" aria-label="ປິດ">✕</button>
+  </div>
+  <div class="sheet-body" id="sheet-body"></div>
+  <div class="sheet-foot">
+    <div class="stepper"><button type="button" id="qty-minus" aria-label="ຫຼຸດ">−</button><span id="qty">1</span><button type="button" id="qty-plus" aria-label="ເພີ່ມ">+</button></div>
+    <button type="button" class="primary" id="sheet-add"></button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/data.js?v=1"></script>
+<script src="js/app.js?v=2"></script>
+</body>
+</html>

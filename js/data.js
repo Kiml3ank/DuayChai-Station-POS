@@ -1,0 +1,70 @@
+/* =========================================================
+   DuayChai Station POS: shop data
+   Edit the menu, staff and option prices here.
+   Prices are in kip (₭) and already include 10% VAT.
+   ========================================================= */
+
+const SHOP = {
+  name: 'DuayChai Station',
+  vatRate: 0.10,          // prices include VAT; the order panel shows the VAT part
+  firstOrderNo: 1042,
+  demoPin: '1234'         // demo only: every staff member uses this PIN
+};
+
+/* Staff list on the log-in screen. */
+const STAFF = [
+  { id: 'poy',  name: 'ພອຍ' },
+  { id: 'noy',  name: 'ນ້ອຍ' },
+  { id: 'kham', name: 'ຄຳລາ' }
+];
+
+/* Menu categories (the first one shows everything). */
+const CATEGORIES = [
+  { id: 'all',      name: 'ທັງໝົດ' },
+  { id: 'espresso', name: 'ເອັສເປຣັສໂຊ' },
+  { id: 'slowbar',  name: 'ສະໂລວ໌ບາ' },
+  { id: 'tea',      name: 'ຊາ' },
+  { id: 'special',  name: 'ເມນູພິເສດ' }
+];
+
+/* Option groups. "add" is the extra cost in kip. The first choice is the default. */
+const OPTIONS = {
+  temp:  { label: 'ອຸນຫະພູມ', choices: [
+           { id: 'hot',   name: 'ຮ້ອນ',  add: 0 },
+           { id: 'iced',  name: 'ເຢັນ',  add: 5000 },
+           { id: 'blend', name: 'ປັ່ນ',  add: 10000 } ] },
+  size:  { label: 'ຂະໜາດ', choices: [
+           { id: 'S', name: 'S · 8oz',  short: 'S', add: 0 },
+           { id: 'M', name: 'M · 12oz', short: 'M', add: 5000 },
+           { id: 'L', name: 'L · 16oz', short: 'L', add: 10000 } ] },
+  sweet: { label: 'ຄວາມຫວານ', defaultIndex: 2, choices: [
+           { id: '0',   name: '0%',   add: 0 },
+           { id: '25',  name: '25%',  add: 0 },
+           { id: '50',  name: '50%',  add: 0 },
+           { id: '100', name: '100%', add: 0 } ] },
+  milk:  { label: 'ນົມ', choices: [
+           { id: 'fresh',   name: 'ນົມສົດ',          add: 0 },
+           { id: 'oat',     name: 'ນົມໂອ໊ດ',         add: 10000 },
+           { id: 'almond',  name: 'ນົມອັນມອນ',       add: 10000 },
+           { id: 'lactose', name: 'ນົມບໍ່ມີແລັກໂຕສ', add: 5000 } ] }
+};
+const SHOT = { label: 'ເພີ່ມຊັອດ', price: 8000, max: 3 };
+
+/* Drinks. opts = which option groups the drink offers; shot = extra espresso shots allowed. */
+const MENU = [
+  { id: 'espresso',   cat: 'espresso', name: 'ເອັສເປຣັສໂຊ', desc: 'ດັບເບິນຊັອດ, ເບລນຂອງຮ້ານ',  price: 20000, opts: ['temp', 'sweet'], shot: true },
+  { id: 'americano',  cat: 'espresso', name: 'ອາເມລິກາໂນ',  desc: 'ເອັສເປຣັສໂຊ, ນ້ຳຮ້ອນ',      price: 25000, opts: ['temp', 'size', 'sweet'], shot: true },
+  { id: 'latte',      cat: 'espresso', name: 'ລາເຕ້',        desc: 'ເອັສເປຣັສໂຊ, ນົມສົດ',       price: 30000, opts: ['temp', 'size', 'sweet', 'milk'], shot: true },
+  { id: 'cappuccino', cat: 'espresso', name: 'ຄາປູຊິໂນ',     desc: 'ນົມ ແລະ ຟອງນົມເທົ່າກັນ',     price: 30000, opts: ['temp', 'size', 'sweet', 'milk'], shot: true },
+  { id: 'flatwhite',  cat: 'espresso', name: 'ແຟລັດໄວທ໌',    desc: 'ຣິສເຕຣັດໂຕ, ນົມນຸ້ມ',        price: 32000, opts: ['temp', 'size', 'sweet', 'milk'], shot: true },
+  { id: 'mocha',      cat: 'espresso', name: 'ມອກຄ່າ',        desc: 'ເອັສເປຣັສໂຊ, ໂກໂກ້, ນົມ',   price: 35000, opts: ['temp', 'size', 'sweet', 'milk'], shot: true },
+  { id: 'drip',       cat: 'slowbar',  name: 'ກາເຟດຣິບ',     desc: 'ພູພຽງບໍລະເວນ',              price: 40000, opts: ['temp', 'sweet'] },
+  { id: 'coldbrew',   cat: 'slowbar',  name: 'ໂຄລດບຣູ',      desc: 'ສະກັດເຢັນ 18 ຊົ່ວໂມງ',       price: 35000, opts: ['size', 'sweet'] },
+  { id: 'dirty',      cat: 'slowbar',  name: 'ເດີຕີ້',         desc: 'ຣິສເຕຣັດໂຕ ເທໃສ່ນົມເຢັນ',   price: 35000, opts: ['sweet', 'milk'], shot: true },
+  // Tea and specials: sample items (the guide shows ຊານົມ; add your real ones here)
+  { id: 'milktea',    cat: 'tea',      name: 'ຊານົມ',        desc: 'ຊາແດງ, ນົມສົດ',             price: 22000, opts: ['temp', 'size', 'sweet', 'milk'] },
+  { id: 'matcha',     cat: 'tea',      name: 'ຊາຂຽວນົມ',     desc: 'ມັດຊະ, ນົມສົດ',             price: 28000, opts: ['temp', 'size', 'sweet', 'milk'] },
+  { id: 'lemontea',   cat: 'tea',      name: 'ຊາມະນາວ',      desc: 'ຊາດຳ, ມະນາວສົດ',            price: 20000, opts: ['temp', 'size', 'sweet'] },
+  { id: 'coconut',    cat: 'special',  name: 'ກາເຟມະພ້າວ',   desc: 'ເອັສເປຣັສໂຊ, ນ້ຳມະພ້າວ',     price: 38000, opts: ['size', 'sweet'], shot: true },
+  { id: 'cocoa',      cat: 'special',  name: 'ໂກໂກ້',          desc: 'ໂກໂກ້ເຂັ້ມ, ນົມສົດ',          price: 30000, opts: ['temp', 'size', 'sweet', 'milk'] }
+];
