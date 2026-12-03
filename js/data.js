@@ -80,9 +80,9 @@ const MENU = [
 /* Default drink photos (free Unsplash photos, see assets/menu/CREDITS.md).
    A photo the owner sets in Manage → Menu replaces these. */
 const MENU_PHOTOS = {
-  espresso: 'assets/menu/espresso.jpg', americano: 'assets/menu/americano.jpg', cappuccino: 'assets/menu/cappuccino.jpg',
-  flatwhite: 'assets/menu/flatwhite.jpg', mocha: 'assets/menu/mocha.jpg', drip: 'assets/menu/drip.jpg',
-  coldbrew: 'assets/menu/coldbrew.jpg', dirty: 'assets/menu/dirty.jpg', milktea: 'assets/menu/milktea.jpg',
-  matcha: 'assets/menu/matcha.jpg', lemontea: 'assets/menu/lemontea.jpg', coconut: 'assets/menu/coconut.jpg',
-  cocoa: 'assets/menu/cocoa.jpg'
+  espresso: 'assets/menu/espresso.jpg?v=2', americano: 'assets/menu/americano.jpg?v=2', cappuccino: 'assets/menu/cappuccino.jpg?v=2',
+  flatwhite: 'assets/menu/flatwhite.jpg?v=2', mocha: 'assets/menu/mocha.jpg?v=2', drip: 'assets/menu/drip.jpg?v=2',
+  coldbrew: 'assets/menu/coldbrew.jpg?v=2', dirty: 'assets/menu/dirty.jpg?v=2', milktea: 'assets/menu/milktea.jpg?v=2',
+  matcha: 'assets/menu/matcha.jpg?v=2', lemontea: 'assets/menu/lemontea.jpg?v=2', coconut: 'assets/menu/coconut.jpg?v=2',
+  cocoa: 'assets/menu/cocoa.jpg?v=2'
 };
