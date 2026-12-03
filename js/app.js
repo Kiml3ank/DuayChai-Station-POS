@@ -304,6 +304,7 @@
     const s = me();
     if (!s) { logout(); return; }
     $('#avatar').textContent = s.name.charAt(0);
+    $('#manage').hidden = s.role !== 'owner';                     // the Manage page is for owners only
     show('pos'); renderCats(); renderCards(); renderOrder();
   }
   $('#logout').addEventListener('click', logout);
@@ -624,6 +625,7 @@
   let adminTab = 'orders', sd = null, sdQR = null, dirty = false, leaveArmed = false;
   $('#manage').addEventListener('click', openAdmin);
   function openAdmin() {
+    if (!isOwner()) { toast('ສະເພາະເຈົ້າຂອງຮ້ານ'); return; }
     closeOrderSheet();
     const owner = isOwner();
     $$('.owner-only').forEach(b => { b.hidden = !owner; });
@@ -700,57 +702,276 @@
     });
   }
 
-  /* ---- Report: totals, by payment, by staff, best sellers; print + CSV ---- */
-  let rep = null;
+  /* ---- Owner dashboard: headline sales, change vs previous period, charts; print + CSV ---- */
+  let rep = null, repSeq = 0;
+  const DAY_MS = 864e5;
+  const parseDay = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (k, n) => { const d = parseDay(k); d.setDate(d.getDate() + n); return dayKey(d); };
+  const shortDate = (k) => { const d = parseDay(k); return d.getDate() + '/' + (d.getMonth() + 1); };
+  const compact = (n) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(Math.round(n));
+  // chart colours: validated set (blue, orange, aqua); text never wears them
+  const SERIES = { cash: '#257de0', card: '#f47230', qr: '#00b894' };
+  const MAIN = '#257de0';
+  const ARROW_UP = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10V2.5M2.5 6 6 2.5 9.5 6"/></svg>';
+  const ARROW_DOWN = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v7.5M2.5 6 6 9.5 9.5 6"/></svg>';
+
   function setRange(r) {
     const now = new Date(), from = new Date(now);
     if (r === 'week') from.setDate(now.getDate() - 6);
     if (r === 'month') from.setDate(1);
     $('#rep-from').value = dayKey(from); $('#rep-to').value = dayKey(now);
+    $$('#rep-quick button').forEach(b => b.setAttribute('aria-pressed', b.dataset.range === r));
     renderReport();
   }
   $$('#rep-quick button').forEach(b => b.addEventListener('click', () => setRange(b.dataset.range)));
-  ['#rep-from', '#rep-to'].forEach(s => $(s).addEventListener('change', renderReport));
-  async function renderReport() {
-    let a = $('#rep-from').value || dayKey(), b = $('#rep-to').value || dayKey();
-    if (a > b) [a, b] = [b, a];
-    const box = $('#report-body'); box.innerHTML = '';
-    const res = await loadSales(a, b), all = res.sales;
-    if (!res.live) box.appendChild(offlineNote());
-    all.sort((x, y) => x.at - y.at);
+  ['#rep-from', '#rep-to'].forEach(s => $(s).addEventListener('change', () => { $$('#rep-quick button').forEach(b => b.setAttribute('aria-pressed', false)); renderReport(); }));
+
+  function summarize(all) {
     const sales = all.filter(s => !s.void);
     const sum = (arr, f) => arr.reduce((t, x) => t + f(x), 0);
     const group = (arr, key) => { const m = {}; arr.forEach(s => { const k = key(s); (m[k] = m[k] || { n: 0, total: 0 }); m[k].n++; m[k].total += s.total; }); return m; };
     const items = {};
     sales.forEach(s => s.lines.forEach(l => { const it = items[l.name] = items[l.name] || { qty: 0, total: 0 }; it.qty += l.qty; it.total += l.total; }));
-    rep = {
-      a, b, all, sales,
+    return {
+      all, sales,
       total: sum(sales, s => s.total), vat: sum(sales, s => s.vat), cups: sum(sales, s => s.count),
       voids: all.length - sales.length, voidTotal: sum(all.filter(s => s.void), s => s.total),
       byMethod: group(sales, s => s.method), byStaff: group(sales, s => s.staffName), byDay: group(sales, s => s.day),
-      items: Object.entries(items).sort((x, y) => y[1].qty - x[1].qty)
+      items: Object.entries(items).sort((x, y) => y[1].total - x[1].total)
     };
-    const tiles = el('div', 'tiles');
-    [['ຍອດຂາຍ', kip(rep.total)], ['ຈຳນວນບິນ', sales.length], ['ຈຳນວນແກ້ວ', rep.cups],
-     ['ສະເລ່ຍຕໍ່ບິນ', kip(sales.length ? rep.total / sales.length : 0)], ['VAT ໃນຍອດຂາຍ', kip(rep.vat)],
-     ['ບິນທີ່ຍົກເລີກ', rep.voids, rep.voids ? kip(rep.voidTotal) : '']]
-      .forEach(([k, v, sub]) => { const t = el('div', 'tile'); t.append(el('span', 'muted small', k), el('b', 'num', v)); if (sub) t.appendChild(el('span', 'muted small', sub)); tiles.appendChild(t); });
-    box.appendChild(tiles);
-    if (!sales.length) { box.appendChild(el('p', 'empty muted', 'ບໍ່ມີຍອດຂາຍໃນຊ່ວງນີ້')); return; }
+  }
+
+  async function renderReport() {
+    let a = $('#rep-from').value || dayKey(), b = $('#rep-to').value || dayKey();
+    if (a > b) [a, b] = [b, a];
+    const seq = ++repSeq, box = $('#report-body');
+    box.classList.add('loading');                                   // keep the frame while loading
+    const days = Math.round((parseDay(b) - parseDay(a)) / DAY_MS) + 1;
+    const pa = addDays(a, -days), pb = addDays(a, -1);              // the same number of days just before
+    const [cur, prev] = await Promise.all([loadSales(a, b), loadSales(pa, pb)]);
+    if (seq !== repSeq) return;                                     // a newer range was picked meanwhile
+    cur.sales.sort((x, y) => x.at - y.at);
+    // a range that includes today is compared up to the same time of day, not against a full day
+    const sameTime = b >= dayKey(), cutoff = Date.now() - days * DAY_MS;
+    const prevSales = sameTime ? prev.sales.filter(s => s.at <= cutoff) : prev.sales;
+    rep = Object.assign(summarize(cur.sales), { a, b, days, live: cur.live, sameTime, prev: summarize(prevSales) });
+    box.classList.remove('loading');
+    drawReport();
+  }
+
+  function delta(now, before) {                                     // "▲ 12%" vs the previous period
+    const d = el('span', 'delta');
+    if (!before) { d.classList.add('flat'); d.textContent = now ? 'ບໍ່ມີຂໍ້ມູນໄລຍະກ່ອນ' : '—'; return d; }
+    const pct = Math.round((now - before) / before * 100);
+    const dir = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
+    d.classList.add(dir);
+    if (dir !== 'flat') d.insertAdjacentHTML('beforeend', dir === 'up' ? ARROW_UP : ARROW_DOWN);
+    d.appendChild(document.createTextNode((pct > 0 ? '+' : '') + pct + '%'));
+    d.setAttribute('aria-label', (pct > 0 ? 'ເພີ່ມຂຶ້ນ ' : pct < 0 ? 'ຫຼຸດລົງ ' : 'ເທົ່າເດີມ ') + Math.abs(pct) + '%');
+    return d;
+  }
+
+  function drawReport() {
+    if (!rep) return;
+    const box = $('#report-body'); box.innerHTML = '';
+    if (!rep.live) box.appendChild(offlineNote());
+    const vsText = (rep.days === 1 ? 'ທຽບກັບມື້ກ່ອນ' : 'ທຽບກັບ ' + rep.days + ' ມື້ກ່ອນໜ້າ') + (rep.sameTime ? ' ຮອດເວລາດຽວກັນ' : '');
+    const p = rep.prev, n = rep.sales.length, pn = p.sales.length;
+
+    // headline + three stat tiles
+    const top = el('div', 'dash-top');
+    const hero = el('div', 'hero');
+    hero.append(el('span', 'hero-label', 'ຍອດຂາຍ · ' + rangeText(rep.a, rep.b)), el('b', 'hero-value', kip(rep.total)));
+    const hl = el('div', 'hero-delta'); hl.append(delta(rep.total, p.total), el('span', '', vsText + ' (' + kip(p.total) + ')'));
+    hero.appendChild(hl); top.appendChild(hero);
+    const stats = el('div', 'stats');
+    [['ຈຳນວນບິນ', n.toLocaleString('en-US'), n, pn],
+     ['ຈຳນວນແກ້ວ', rep.cups.toLocaleString('en-US'), rep.cups, p.cups],
+     ['ສະເລ່ຍຕໍ່ບິນ', kip(n ? rep.total / n : 0), n ? rep.total / n : 0, pn ? p.total / pn : 0]]
+      .forEach(([label, value, now, before]) => {
+        const t = el('div', 'stat'); t.append(el('span', 'stat-label', label), el('b', 'stat-value', value), delta(now, before));
+        stats.appendChild(t);
+      });
+    top.appendChild(stats); box.appendChild(top);
+
+    if (!rep.all.length) {
+      box.appendChild(el('p', 'empty muted', 'ບໍ່ມີຍອດຂາຍໃນຊ່ວງນີ້'));
+      return;
+    }
+
+    const grid = el('div', 'dash-grid');
+    // sales over time
+    const trend = chartCard(rep.days === 1 ? 'ຍອດຂາຍຕາມຊົ່ວໂມງ' : rep.days > 45 ? 'ຍອດຂາຍລາຍເດືອນ' : 'ຍອດຂາຍລາຍວັນ',
+      rep.days === 1 ? 'ເບິ່ງວ່າຊ່ວງໃດຂາຍດີທີ່ສຸດ' : 'ແຕ່ລະແທ່ງ = ຍອດຂາຍ 1 ' + (rep.days > 45 ? 'ເດືອນ' : 'ມື້'), 'wide');
+    const plot = el('div', 'plot'); trend.appendChild(plot); grid.appendChild(trend);
+    // left column: payment mix + staff; right column: best sellers
+    const col = el('div', 'dash-col'); grid.appendChild(col);
+    const pay = chartCard('ວິທີຊຳລະ', 'ສ່ວນແບ່ງຂອງຍອດຂາຍ'); pay.appendChild(paymentMix()); col.appendChild(pay);
+    // top drinks
+    const top8 = rep.items.slice(0, 8), rest = rep.items.slice(8);
+    const drinks = top8.map(([k, v]) => ({ name: k, value: v.total, sub: v.qty + ' ແກ້ວ' }));
+    if (rest.length) drinks.push({ name: 'ອື່ນໆ (' + rest.length + ')', value: rest.reduce((t, [, v]) => t + v.total, 0), sub: rest.reduce((t, [, v]) => t + v.qty, 0) + ' ແກ້ວ', other: true });
+    const dk = chartCard('ເມນູຂາຍດີ', 'ຮຽງຕາມຍອດຂາຍ'); dk.appendChild(rankBars(drinks)); grid.appendChild(dk);
+    // staff
+    const staffRows = Object.entries(rep.byStaff).sort((x, y) => y[1].total - x[1].total).map(([k, v]) => ({ name: k, value: v.total, sub: v.n + ' ບິນ' }));
+    const sf = chartCard('ພະນັກງານ', 'ຍອດຂາຍຂອງແຕ່ລະຄົນ'); sf.appendChild(rankBars(staffRows)); col.appendChild(sf);
+    box.appendChild(grid);
+
+    // quiet footnote + table view
+    box.appendChild(el('p', 'dash-foot', 'VAT ໃນຍອດຂາຍ ' + kip(rep.vat) + ' · ບິນທີ່ຍົກເລີກ ' + rep.voids + (rep.voids ? ' (' + kip(rep.voidTotal) + ')' : '') + ' · ຍອດຂາຍບໍ່ລວມບິນທີ່ຍົກເລີກ'));
+    box.appendChild(tableView());
+    columnChart(plot, trendPoints());                               // needs the card in the page to measure it
+  }
+
+  function chartCard(title, note, cls) {
+    const c = el('section', 'card dash-card' + (cls ? ' ' + cls : ''));
+    const h = el('header', 'dash-head'); h.append(el('h3', '', title)); if (note) h.appendChild(el('p', '', note));
+    c.appendChild(h); return c;
+  }
+
+  function trendPoints() {
+    if (rep.days === 1) {                                           // by hour, opening hours at least 7:00–21:00
+      const byHour = {}; rep.sales.forEach(s => { const h = new Date(s.at).getHours(); byHour[h] = (byHour[h] || 0) + s.total; });
+      const hs = Object.keys(byHour).map(Number);
+      const from = Math.min(7, ...hs), to = Math.max(21, ...hs), pts = [];
+      for (let h = from; h <= to; h++) pts.push({ label: pad2(h), tip: pad2(h) + ':00–' + pad2(h) + ':59', value: byHour[h] || 0 });
+      return pts;
+    }
+    if (rep.days > 45) {                                            // long ranges: by month
+      const m = {}; rep.sales.forEach(s => { const k = s.day.slice(0, 7); m[k] = (m[k] || 0) + s.total; });
+      const pts = []; let k = rep.a.slice(0, 7);
+      while (k <= rep.b.slice(0, 7)) {
+        const [y, mo] = k.split('-').map(Number);
+        pts.push({ label: mo + '/' + String(y).slice(2), tip: mo + '/' + y, value: m[k] || 0 });
+        k = mo === 12 ? (y + 1) + '-01' : y + '-' + pad2(mo + 1);
+      }
+      return pts;
+    }
+    const pts = [];
+    for (let k = rep.a; k <= rep.b; k = addDays(k, 1)) pts.push({ label: shortDate(k), tip: k.split('-').reverse().join('/'), value: (rep.byDay[k] || { total: 0 }).total });
+    return pts;
+  }
+
+  // vertical columns: one series, 4px rounded tops, hairline grid, value label on the best bar only, tooltip on hover/focus
+  function columnChart(host, pts) {
+    const W = Math.max(280, host.clientWidth), H = 230, L = 44, R = 8, T = 22, B = 26;
+    const max = Math.max(...pts.map(p => p.value), 0);
+    const step = niceStep(max / 4), top = Math.max(step * 4, step);
+    const pw = W - L - R, ph = H - T - B, band = pw / pts.length, bw = Math.min(24, band * 0.62);
+    const y = (v) => T + ph - (v / top) * ph;
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', W); svg.setAttribute('height', H);
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'ກຣາຟຍອດຂາຍ: ສູງສຸດ ' + kip(max));
+    const mk = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
+    for (let v = 0; v <= top + 1; v += step) {
+      mk('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: v === 0 ? 'axis' : 'grid' });
+      mk('text', { x: L - 8, y: y(v) + 4, class: 'tick', 'text-anchor': 'end' }, compact(v));
+    }
+    const every = Math.ceil(pts.length / Math.max(1, Math.floor(pw / 38)));   // thin out x labels so they never collide
+    const best = pts.reduce((bi, p, i) => p.value > pts[bi].value ? i : bi, 0);
+    pts.forEach((p, i) => {
+      const cx = L + band * i + band / 2;
+      if (i % every === 0) mk('text', { x: cx, y: H - 8, class: 'tick', 'text-anchor': 'middle' }, p.label);
+      if (p.value > 0) {
+        const x0 = cx - bw / 2, y0 = y(p.value), h = T + ph - y0, r = Math.min(4, h, bw / 2);
+        mk('path', { class: 'bar', fill: MAIN, d: `M${x0},${T + ph}V${y0 + r}Q${x0},${y0} ${x0 + r},${y0}H${x0 + bw - r}Q${x0 + bw},${y0} ${x0 + bw},${y0 + r}V${T + ph}Z` });
+        if (i === best && max > 0) mk('text', { x: cx, y: y0 - 7, class: 'cap', 'text-anchor': 'middle' }, compact(p.value));
+      }
+      const hit = mk('rect', { x: L + band * i, y: T, width: band, height: ph, class: 'hit', tabindex: 0, 'aria-label': p.tip + ': ' + kip(p.value) });
+      const show = () => showTip(hit, kip(p.value), p.tip);
+      hit.addEventListener('pointerenter', show); hit.addEventListener('focus', show);
+      hit.addEventListener('pointerleave', hideTip); hit.addEventListener('blur', hideTip);
+    });
+    host.innerHTML = ''; host.appendChild(svg);
+  }
+  function niceStep(raw) {
+    if (raw <= 0) return 10000;
+    const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  }
+
+  // one whole split into cash / card / LaoQR, share printed inside when it fits
+  function paymentMix() {
+    const wrap = el('div', 'mix');
+    const parts = ['cash', 'card', 'qr'].map(m => ({ m, v: (rep.byMethod[m] || { total: 0 }).total, n: (rep.byMethod[m] || { n: 0 }).n }));
+    const total = parts.reduce((t, p) => t + p.v, 0) || 1;
+    parts.forEach(p => { p.raw = p.v / total * 100; p.share = Math.floor(p.raw); });
+    let left = parts.some(p => p.v) ? 100 - parts.reduce((t, p) => t + p.share, 0) : 0;
+    [...parts].sort((x, y) => (y.raw - y.share) - (x.raw - x.share)).forEach(p => { if (left > 0 && p.v) { p.share++; left--; } });
+    const bar = el('div', 'mix-bar'); bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', parts.map(p => METHOD_NAME[p.m] + ' ' + p.share + '%').join(', '));
+    parts.forEach(p => {
+      if (!p.v) return;
+      const share = p.share;
+      const seg = el('span', 'mix-seg' + (p.m === 'cash' ? ' on-dark' : '')); seg.style.flexGrow = p.v; seg.style.background = SERIES[p.m];
+      seg.tabIndex = 0; seg.setAttribute('aria-label', METHOD_NAME[p.m] + ' ' + kip(p.v) + ' (' + share + '%)');
+      const show = () => showTip(seg, kip(p.v), METHOD_NAME[p.m] + ' · ' + share + '% · ' + p.n + ' ບິນ');
+      seg.addEventListener('pointerenter', show); seg.addEventListener('focus', show);
+      seg.addEventListener('pointerleave', hideTip); seg.addEventListener('blur', hideTip);
+      bar.appendChild(seg);
+      requestAnimationFrame(() => { if (seg.clientWidth >= 46) seg.textContent = share + '%'; });   // only when it fits
+    });
+    wrap.appendChild(bar);
+    const legend = el('div', 'mix-legend');
+    parts.forEach(p => {
+      const row = el('div', 'mix-row');
+      const key = el('span', 'key'); key.style.background = SERIES[p.m];
+      row.append(key, el('span', 'mix-name', METHOD_NAME[p.m]), el('span', 'mix-n', p.n + ' ບິນ'), el('b', 'mix-v', kip(p.v)));
+      legend.appendChild(row);
+    });
+    wrap.appendChild(legend);
+    return wrap;
+  }
+
+  // ranked horizontal bars, value at the tip
+  function rankBars(rows) {
+    const list = el('div', 'rank');
+    if (!rows.length) { list.appendChild(el('p', 'muted small', 'ບໍ່ມີຂໍ້ມູນ')); return list; }
+    const max = Math.max(...rows.map(r => r.value)) || 1;
+    rows.forEach(r => {
+      const row = el('div', 'rank-row' + (r.other ? ' other' : ''));
+      row.tabIndex = 0; row.setAttribute('aria-label', r.name + ' ' + kip(r.value) + ', ' + r.sub);
+      const name = el('span', 'rank-name'); name.append(el('span', '', r.name), el('small', '', r.sub));
+      const track = el('span', 'rank-track'), fill = el('span', 'rank-fill');
+      fill.style.width = Math.max(1.5, r.value / max * 100) + '%'; track.appendChild(fill);
+      row.append(name, track, el('b', 'rank-v', kip(r.value)));
+      list.appendChild(row);
+    });
+    return list;
+  }
+
+  // the numbers behind the charts, for anyone who prefers a table
+  function tableView() {
+    const d = el('details', 'card table-view'); d.appendChild(el('summary', '', 'ເບິ່ງເປັນຕາຕະລາງ'));
     const table = (title, head, rows) => {
-      const c = el('div', 'card rep-card'); c.appendChild(el('h3', 'rep-h', title));
+      const c = el('div', 'tv-block'); c.appendChild(el('h4', '', title));
       const t = el('table', 'rep-table'), tr = el('tr');
       head.forEach(h => tr.appendChild(el('th', '', h))); t.appendChild(tr);
       rows.forEach(r => { const row = el('tr'); r.forEach(v => row.appendChild(el('td', '', v))); t.appendChild(row); });
       c.appendChild(t); return c;
     };
-    const grid = el('div', 'rep-grid');
-    grid.appendChild(table('ຕາມວິທີຊຳລະ', ['ວິທີ', 'ບິນ', 'ຍອດ'], ['cash', 'card', 'qr'].map(m => [METHOD_NAME[m], (rep.byMethod[m] || { n: 0 }).n, kip((rep.byMethod[m] || { total: 0 }).total)])));
-    grid.appendChild(table('ຕາມພະນັກງານ', ['ພະນັກງານ', 'ບິນ', 'ຍອດ'], Object.entries(rep.byStaff).map(([k, v]) => [k, v.n, kip(v.total)])));
-    if (a !== b) grid.appendChild(table('ຕາມວັນ', ['ວັນທີ', 'ບິນ', 'ຍອດ'], Object.entries(rep.byDay).map(([k, v]) => [k.split('-').reverse().join('/'), v.n, kip(v.total)])));
-    grid.appendChild(table('ເມນູຂາຍດີ', ['ເມນູ', 'ແກ້ວ', 'ຍອດ'], rep.items.map(([k, v]) => [k, v.qty, kip(v.total)])));
-    box.appendChild(grid);
+    const g = el('div', 'tv-grid');
+    g.appendChild(table('ຕາມວິທີຊຳລະ', ['ວິທີ', 'ບິນ', 'ຍອດ'], ['cash', 'card', 'qr'].map(m => [METHOD_NAME[m], (rep.byMethod[m] || { n: 0 }).n, kip((rep.byMethod[m] || { total: 0 }).total)])));
+    g.appendChild(table('ຕາມພະນັກງານ', ['ພະນັກງານ', 'ບິນ', 'ຍອດ'], Object.entries(rep.byStaff).map(([k, v]) => [k, v.n, kip(v.total)])));
+    g.appendChild(table(rep.days === 1 ? 'ຕາມຊົ່ວໂມງ' : 'ຕາມໄລຍະ', ['ເວລາ', 'ຍອດ'], trendPoints().filter(p => p.value).map(p => [p.tip, kip(p.value)])));
+    g.appendChild(table('ເມນູທັງໝົດ', ['ເມນູ', 'ແກ້ວ', 'ຍອດ'], rep.items.map(([k, v]) => [k, v.qty, kip(v.total)])));
+    d.appendChild(g); return d;
   }
+
+  // one shared tooltip: value first, label second
+  function showTip(target, value, label) {
+    const t = $('#chart-tip'); t.innerHTML = '';
+    t.append(el('b', '', value), el('span', '', label));
+    t.hidden = false;
+    const r = target.getBoundingClientRect(), w = t.offsetWidth;
+    t.style.left = Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2)) + 'px';
+    t.style.top = Math.max(8, r.top - t.offsetHeight - 8) + 'px';
+  }
+  function hideTip() { $('#chart-tip').hidden = true; }
+  let resizeT = 0;
+  window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (rep && !$('#tab-report').hidden && !$('#screen-admin').hidden) drawReport(); }, 150); });
+  window.addEventListener('scroll', hideTip, { passive: true });
+
   const rangeText = (a, b) => a === b ? a.split('-').reverse().join('/') : a.split('-').reverse().join('/') + ' – ' + b.split('-').reverse().join('/');
   $('#rep-print').addEventListener('click', () => {
     if (!rep) return;
