@@ -195,6 +195,7 @@
 
   function show(screen) {
     $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + screen; });
+    if (screen === 'login' || screen === 'pos') setTimeout(() => { if (typeof maybeReload === 'function') maybeReload(); }, 0);
     document.body.classList.toggle('on-pos', screen === 'pos');   // tablet: pin the selling screen, only its boxes scroll
     window.scrollTo(0, 0);
   }
@@ -1651,6 +1652,30 @@
     };
     r.readAsText(file);
   }
+
+  /* ---------------- Updates ----------------
+     An iPad home-screen app never reloads by itself, so it keeps running an old copy. Check the server for
+     a newer version now and then, and reload at a safe moment: PIN screen, or no order in progress. */
+  const verOf = (sel, attr) => { const e = $(sel); return e ? (e.getAttribute(attr).split('v=')[1] || '') : ''; };
+  const myVersion = verOf('script[src*="js/app.js"]', 'src') + '/' + verOf('link[href*="css/app.css"]', 'href');
+  let updateReady = false;
+  async function checkUpdate() {
+    if (updateReady || location.protocol === 'file:') return maybeReload();
+    try {
+      const html = await fetch('index.html?check=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '');
+      const js = (html.match(/js\/app\.js\?v=(\d+)/) || [])[1], css = (html.match(/css\/app\.css\?v=(\d+)/) || [])[1];
+      if (js && css && js + '/' + css !== myVersion) updateReady = true;
+    } catch (e) {}
+    maybeReload();
+  }
+  function maybeReload() {
+    if (!updateReady) return;
+    const sheetOpen = !$('#sheet').hidden;
+    const safe = !$('#screen-login').hidden || (!$('#screen-pos').hidden && !state.lines.length && !sheetOpen);
+    if (safe) { toast('ກຳລັງອັບເດດແອັບ…'); setTimeout(() => location.reload(), 600); }
+  }
+  setInterval(checkUpdate, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 
   /* ---------------- Start ---------------- */
   renderStaff(); setPinMsg();

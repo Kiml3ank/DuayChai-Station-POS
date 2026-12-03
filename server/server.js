@@ -349,7 +349,7 @@ function serveStatic(req, res, url) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Content-Length': st.size,
-      'Cache-Control': /\.(png|jpg|svg|pdf)$/.test(p) ? 'public, max-age=86400' : 'no-cache' });
+      'Cache-Control': /\.(png|jpg|svg|pdf)$/.test(p) ? 'public, max-age=86400' : 'no-store' });   // app files: always fresh (iPad home-screen apps cache hard)
     if (req.method === 'HEAD') return res.end();
     fs.createReadStream(file).pipe(res);
   });
