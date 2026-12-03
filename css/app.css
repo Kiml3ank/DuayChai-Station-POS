@@ -9,7 +9,7 @@
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--app);color:var(--ink);font:15px/1.5 var(--lao);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
-button,input{font:inherit;color:inherit}
+button,input,select,textarea,option{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;touch-action:manipulation}
 button:disabled{cursor:not-allowed;opacity:.45}
 :focus-visible{outline:2px solid #4a7bd0;outline-offset:2px}
