@@ -1400,7 +1400,7 @@
     const lines = el('div', 'set-lines');
     lines.append(
       line('ຂະໜາດເຈ້ຍ', 'ຕາມເຄື່ອງພິມໃບບິນຂອງຮ້ານ', segmented('ຂະໜາດເຈ້ຍ', sd.shop.paper, [[58, '58 mm'], [80, '80 mm'], [210, 'A4']], v => { sd.shop.paper = +v; })),
-      line('ຮູບເມນູ', 'ເມນູທີ່ບໍ່ມີຮູບຂອງຮ້ານເອງ ໃຊ້ພາບວາດ ຫຼື ຮູບຖ່າຍຕົວຢ່າງ', segmented('ຮູບເມນູ', sd.shop.menuLook || 'art', [['art', 'ພາບວາດ'], ['photo', 'ຮູບຖ່າຍ']], v => { sd.shop.menuLook = v; })),
+      line('ຮູບເມນູ', 'ເມນູທີ່ບໍ່ມີຮູບຂອງຮ້ານເອງ ໃຊ້ໄອຄອນ ຫຼື ຮູບຖ່າຍຕົວຢ່າງ', segmented('ຮູບເມນູ', sd.shop.menuLook || 'art', [['art', 'ໄອຄອນ'], ['photo', 'ຮູບຖ່າຍ']], v => { sd.shop.menuLook = v; })),
       line('ລັອກໜ້າຈໍ', 'ຖາມ PIN ອີກເມື່ອອອກໄປແອັບອື່ນ ຫຼື ປິດໜ້າຈໍ iPad', segmented('ລັອກໜ້າຈໍ', sd.shop.lockAfter == null ? 60 : sd.shop.lockAfter, [[0, 'ທັນທີ'], [60, '1 ນາທີ'], [300, '5 ນາທີ']], v => { sd.shop.lockAfter = +v; })),
       line('ກວດສະລິບ LaoQR', 'ຕ້ອງຖ່າຍຮູບສະລິບຂອງລູກຄ້າກ່ອນຢືນຢັນ; ສະລິບດຽວໃຊ້ໄດ້ບິນດຽວ', toggle('ກວດສະລິບ LaoQR', sd.shop.slipRequired !== false, v => { sd.shop.slipRequired = v; }, { hideLabel: true })),
       line('ພິມອັດຕະໂນມັດ', 'ພິມໃບບິນທັນທີຫຼັງຢືນຢັນການຊຳລະ', toggle('ພິມອັດຕະໂນມັດ', sd.shop.autoPrint, v => { sd.shop.autoPrint = v; }, { hideLabel: true })),
