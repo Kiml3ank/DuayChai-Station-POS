@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Noto+Sans+Lao:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=24">
+<link rel="stylesheet" href="css/app.css?v=26">
 </head>
 <body>
 
@@ -103,7 +103,7 @@
   </header>
   <div class="co-body">
     <div class="card co-summary">
-      <p class="muted small">ສະຫຼຸບອໍເດີ</p>
+      <div class="row"><b>ສະຫຼຸບອໍເດີ</b><span class="co-count" id="co-count"></span></div>
       <div id="co-lines"></div>
       <div class="row muted small sep"><span>ລວມ VAT 10% ແລ້ວ</span><span id="co-vat"></span></div>
       <div class="row total"><span>ຍອດທີ່ຕ້ອງຊຳລະ</span><b class="num big" id="co-total"></b></div>
@@ -118,7 +118,7 @@
         <div class="card received"><span class="muted small">ຮັບເງິນ</span><b class="num big" id="received">₭0</b></div>
         <div class="quick" id="quick"></div>
         <div class="keypad" id="cash-pad"></div>
-        <div class="row change"><span>ເງິນທອນ</span><b class="num" id="change">₭0</b></div>
+        <div class="row change"><span id="change-label">ເງິນທອນ</span><b class="num" id="change">₭0</b></div>
       </div>
       <div class="pay-panel center" id="pay-card" hidden>
         <svg class="pay-icon" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="11" width="38" height="26" rx="4"/><path d="M5 19h38M11 30h8"/></svg>
@@ -147,6 +147,7 @@
       <button type="button" class="pill-btn plain" id="print-receipt">ພິມໃບບິນ</button>
     </div>
   </div>
+  <div class="paper" id="done-receipt" role="document" aria-label="ໃບບິນ"></div>
 </section>
 
 <!-- ============ OWNER AREA: sidebar + pages ============ -->
@@ -229,6 +230,6 @@
 <div class="chart-tip" id="chart-tip" role="tooltip" hidden></div>
 
 <script src="js/data.js?v=2"></script>
-<script src="js/app.js?v=21"></script>
+<script src="js/app.js?v=22"></script>
 </body>
 </html>

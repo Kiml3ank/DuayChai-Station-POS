@@ -367,22 +367,11 @@
       // photo drop zone: drop or browse a menu photo (saved on this device)
       // tapping the card opens the drink; only "browse files" (or dropping a file) changes the photo
       const drop = el('div', 'drop');
-      // no photo yet: the drink's first letter; the owner adds a photo with the camera button (or by dropping a file)
+      // no photo yet: the drink's first letter; the owner sets photos in Manage → Menu
       const initial = (item.name.replace(/^[ເແໂໄໃ]/, '').charAt(0) || '?');
       drop.innerHTML = '<span class="ph" aria-hidden="true">' + esc(initial) + '</span>';
       const img = store.get('img:' + item.id, null);
       if (img) { drop.style.backgroundImage = `url(${img})`; drop.classList.add('has-img'); }
-      if (isOwner()) {
-        const cam = el('label', 'browse'); cam.title = img ? 'ປ່ຽນຮູບ' : 'ເພີ່ມຮູບ';
-        cam.innerHTML = CAM_ICON + '<input type="file" accept="image/*">';
-        cam.setAttribute('aria-label', (img ? 'ປ່ຽນຮູບ ' : 'ເພີ່ມຮູບ ') + item.name);
-        cam.addEventListener('click', (e) => e.stopPropagation());
-        $('input', cam).addEventListener('change', (e) => { if (e.target.files[0]) saveImage(item, e.target.files[0]); });
-        drop.appendChild(cam);
-        ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
-        ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('over')));
-        drop.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) saveImage(item, f); });
-      }
 
       const body = el('div', 'dbody');
       body.append(el('b', '', item.name), el('span', 'desc', item.desc), el('span', 'price', kip(item.price)));
@@ -410,9 +399,9 @@
     };
     reader.readAsDataURL(file);
   }
-  function saveImage(item, file) {                             // max 480px so it fits in local storage
+  function saveImage(item, file, after) {                      // max 480px so it fits in local storage
     readImage(file, 480, 'image/jpeg', (url) => {
-      if (store.set('img:' + item.id, url)) { toast('ບັນທຶກຮູບແລ້ວ'); renderCards(); }
+      if (store.set('img:' + item.id, url)) { toast('ບັນທຶກຮູບແລ້ວ'); renderCards(); if (after) after(); }
       if (cloud.on) api('PUT', 'images/' + encodeURIComponent(item.id), { data: url }).catch(() => toast('ສົ່ງຮູບຂຶ້ນ cloud ບໍ່ສຳເລັດ'));
       else toast('ບັນທຶກຮູບບໍ່ໄດ້ (ພື້ນທີ່ເຕັມ)');
     });
@@ -550,6 +539,7 @@
       const left = el('div'); left.append(l.qty + '× ' + itemById(l.id).name, el('small', '', optSummary(l)));
       r.append(left, el('span', '', kip(lineTotal(l)))); box.appendChild(r);
     });
+    $('#co-count').textContent = orderCount() + ' ລາຍການ';
     $('#co-vat').textContent = kip(vatOf(total));
     $('#co-total').textContent = kip(total);
     $('#card-text').textContent = 'ສົ່ງຍອດ ' + kip(total) + ' ໄປເຄື່ອງຮູດບັດແລ້ວ. ກົດຢືນຢັນເມື່ອອະນຸມັດ.';
@@ -577,8 +567,10 @@
     const got = +state.cash || 0, total = orderTotal();
     $('#received').textContent = kip(got);
     const ch = $('#change'), enough = got >= total;
-    ch.textContent = kip(got - total);
-    ch.parentElement.classList.toggle('short', !enough);
+    ch.textContent = kip(Math.abs(got - total));
+    $('#change-label').textContent = enough ? 'ເງິນທອນ' : 'ຍັງຂາດ';
+    ch.parentElement.classList.toggle('short', !enough && got > 0);
+    ch.parentElement.classList.toggle('ok', enough && got > 0);
     if (state.method === 'cash') $('#confirm-pay').disabled = !enough;   // confirm unlocks once enough cash
   }
   function setMethod(m) {
@@ -614,6 +606,7 @@
     $('#done-title').textContent = 'ຊຳລະແລ້ວ ' + kip(total);
     $('#done-sub').textContent = 'ອໍເດີ #' + sale.no + ' · ' + METHOD_NAME[sale.method] +
       (sale.method === 'cash' ? ' · ເງິນທອນ ' + kip(sale.change) : '');
+    $('#done-receipt').innerHTML = receiptHTML(sale);
     show('done'); $('#new-order').focus();
     if (!saved) toast('⚠ ບັນທຶກຍອດຂາຍບໍ່ສຳເລັດ, ກະລຸນາຈົດໄວ້');
     if (cfg.shop.autoPrint) printReceipt(sale);
@@ -1292,7 +1285,7 @@
     const groupIds = Object.keys(sd.options);
     const cats = sd.categories.filter(c => c.id !== 'all');
     const mhead = el('div', 'menu-row head');
-    ['ຊື່ເມນູ', 'ລາຄາ', 'ໝວດ', 'ມີຂາຍ', ''].forEach(t => mhead.appendChild(el('span', '', t)));
+    ['ຮູບ', 'ຊື່ເມນູ', 'ລາຄາ', 'ໝວດ', 'ມີຂາຍ', ''].forEach(t => mhead.appendChild(el('span', '', t)));
     mn.appendChild(mhead);
     cats.forEach(cat => {
       const items = sd.menu.filter(m => m.cat === cat.id);
@@ -1311,7 +1304,19 @@
           m.opts = groupIds.filter(x => x === k ? v : m.opts.includes(x));
         })));
         chips.appendChild(chip('ເພີ່ມຊັອດ', m.shot, v => { m.shot = v; }));
-        row.append(
+        // photo: tap to choose (or drop a file); saved straight away for this drink
+        const ph = el('label', 'photo-btn'); ph.title = 'ເລືອກຮູບ ' + (m.name || '');
+        const pimg = store.get('img:' + m.id, null);
+        if (pimg) ph.style.backgroundImage = 'url(' + pimg + ')'; else ph.appendChild(document.createTextNode((m.name || '?').replace(/^[ເແໂໄໃ]/, '').charAt(0)));
+        const pin = el('input'); pin.type = 'file'; pin.accept = 'image/*'; pin.setAttribute('aria-label', 'ເລືອກຮູບ ' + (m.name || 'ເມນູ'));
+        const done = () => { const u = store.get('img:' + m.id, null); if (u) { ph.style.backgroundImage = 'url(' + u + ')'; if (ph.firstChild && ph.firstChild.nodeType === 3) ph.firstChild.remove(); } };
+        pin.addEventListener('change', () => { if (pin.files[0]) saveImage(m, pin.files[0], done); });
+        const cam = el('span', 'cam'); cam.innerHTML = CAM_ICON;
+        ph.append(pin, cam);
+        ['dragenter', 'dragover'].forEach(t => ph.addEventListener(t, (e) => { e.preventDefault(); ph.classList.add('over'); }));
+        ['dragleave', 'drop'].forEach(t => ph.addEventListener(t, () => ph.classList.remove('over')));
+        ph.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) saveImage(m, f, done); });
+        row.append(ph,
           input(m.name, v => { m.name = v.trim(); }, { label: 'ຊື່ເມນູ', placeholder: 'ຊື່ເມນູ', cls: 'name-in' }),
           money(m.price, v => { m.price = v; }, 'ລາຄາ ' + m.name),
           select('ໝວດ', m.cat, cats.map(c => [c.id, c.name]), v => { m.cat = v; touch(); renderSettings(); }),
