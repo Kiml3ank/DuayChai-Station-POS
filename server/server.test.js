@@ -1,0 +1,101 @@
+/* Server tests: node --test server/server.test.js   (uses a temporary database, nothing touches data/) */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dcs-test-'));
+const { server, db } = require('./server.js');
+
+let base;
+const call = async (method, p, body, token) => {
+  const r = await fetch(base + p, {
+    method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  return { status: r.status, json: (r.headers.get('content-type') || '').includes('json') ? await r.json() : await r.text() };
+};
+const sale = (id, extra) => ({ id, day: '2026-12-03', at: Date.now(), no: 1001, staff: 'noy', staffName: 'ນ້ອຍ', mode: 'dine', ref: '',
+  lines: [{ id: 'latte', name: 'ລາເຕ້', opts: '', qty: 1, unit: 30000, total: 30000 }], count: 1, total: 30000, vat: 2727,
+  method: 'cash', received: 30000, change: 0, void: false, ...extra });
+
+test.before(() => new Promise(r => server.listen(0, '127.0.0.1', () => { base = 'http://127.0.0.1:' + server.address().port; r(); })));
+test.after(() => { server.close(); db.close(); fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true }); });
+
+let owner, staff;
+test('serves the web app but not the server code or database', async () => {
+  assert.equal((await call('GET', '/')).status, 200);
+  assert.equal((await call('GET', '/js/app.js')).status, 200);
+  assert.equal((await call('GET', '/server/server.js')).status, 404);
+  assert.equal((await call('GET', '/data/pos.db')).status, 404);
+  assert.equal((await call('GET', '/js/../server/server.js')).status, 404);
+});
+
+test('health and public staff list (no PINs)', async () => {
+  assert.equal((await call('GET', '/api/health')).json.app, 'duaychai-pos');
+  const r = await call('GET', '/api/staff');
+  assert.equal(r.json.staff.length, 3);
+  assert.ok(!('check' in r.json.staff[0]) && !('salt' in r.json.staff[0]));
+});
+
+test('login: wrong PIN rejected, lockout after 5, right PIN gives a token', async () => {
+  assert.equal((await call('POST', '/api/login', { staffId: 'kham', pin: '0000' })).status, 401);
+  for (let i = 0; i < 4; i++) await call('POST', '/api/login', { staffId: 'kham', pin: '0000' });
+  assert.equal((await call('POST', '/api/login', { staffId: 'kham', pin: '1234' })).status, 429);
+  const o = await call('POST', '/api/login', { staffId: 'poy', pin: '1234' });
+  assert.equal(o.status, 200); owner = o.json.token;
+  staff = (await call('POST', '/api/login', { staffId: 'noy', pin: '1234' })).json.token;
+});
+
+test('config needs login; owner sees default-PIN warning', async () => {
+  assert.equal((await call('GET', '/api/config')).status, 401);
+  const r = await call('GET', '/api/config', null, owner);
+  assert.equal(r.json.config.shop.name, 'DuayChai Station');
+  assert.equal(r.json.config.menu.length, 14);
+  assert.equal(r.json.config.staff[0].isDefaultPin, true);
+  assert.equal(r.json.nextNo.no, 1001);
+});
+
+test('only the owner can change settings; changing a PIN logs that person out', async () => {
+  const cfg = (await call('GET', '/api/config', null, owner)).json.config;
+  assert.equal((await call('PUT', '/api/config', { config: cfg }, staff)).status, 403);
+  cfg.staff = cfg.staff.map(s => ({ id: s.id, name: s.name, role: s.role, pin: s.id === 'noy' ? '5678' : '' }));
+  cfg.staff.push({ id: 'new1', name: 'ແກ້ວ', role: 'staff', pin: '' });
+  assert.equal((await call('PUT', '/api/config', { config: cfg }, owner)).status, 400);   // new staff without PIN
+  cfg.staff[3].pin = '4321';
+  assert.equal((await call('PUT', '/api/config', { config: cfg, nextNo: 2000 }, owner)).status, 200);
+  assert.equal((await call('GET', '/api/config', null, staff)).status, 401);             // noy's old session ended
+  assert.equal((await call('POST', '/api/login', { staffId: 'noy', pin: '1234' })).status, 401);
+  staff = (await call('POST', '/api/login', { staffId: 'noy', pin: '5678' })).json.token;
+  assert.ok(staff);
+  assert.equal((await call('POST', '/api/login', { staffId: 'new1', pin: '4321' })).status, 200);
+});
+
+test('sales sync is idempotent; staff cannot void, owner can', async () => {
+  let r = await call('POST', '/api/sales', { sales: [sale('a1'), sale('a2', { no: 1002 }), { id: 'bad' }] }, staff);
+  assert.deepEqual(r.json.ids, ['a1', 'a2']);
+  r = await call('POST', '/api/sales', { sales: [sale('a1')] }, staff);               // same bill sent twice
+  assert.equal((await call('GET', '/api/sales?from=2026-12-03&to=2026-12-03', null, owner)).json.sales.length, 2);
+  await call('POST', '/api/sales', { sales: [sale('a1', { void: true })] }, staff);
+  let list = (await call('GET', '/api/sales?from=2026-12-03&to=2026-12-03', null, owner)).json.sales;
+  assert.equal(list.find(s => s.id === 'a1').void, false);
+  await call('POST', '/api/sales', { sales: [sale('a1', { void: true, voidBy: 'ພອຍ' })] }, owner);
+  list = (await call('GET', '/api/sales?from=2026-12-03&to=2026-12-03', null, owner)).json.sales;
+  assert.equal(list.find(s => s.id === 'a1').void, true);
+  assert.equal(r.json.nextNo.no, 2000);
+});
+
+test('staff cannot read old sales or download the backup', async () => {
+  assert.equal((await call('GET', '/api/sales?from=2020-01-01&to=2026-12-03', null, staff)).status, 403);
+  assert.equal((await call('GET', '/api/backup', null, staff)).status, 403);
+  const b = await call('GET', '/api/backup', null, owner);
+  assert.equal(b.json.sales.length, 2);
+  assert.ok(!JSON.stringify(b.json).includes('"check"'));
+});
+
+test('menu photos are shared', async () => {
+  assert.equal((await call('PUT', '/api/images/latte', { data: 'data:image/jpeg;base64,AAAA' }, staff)).status, 200);
+  assert.equal((await call('GET', '/api/images', null, owner)).json.images.latte, 'data:image/jpeg;base64,AAAA');
+});

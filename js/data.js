@@ -4,18 +4,25 @@
    Prices are in kip (₭) and already include 10% VAT.
    ========================================================= */
 
+/* These are the starting values. Once the owner saves anything in
+   ຈັດການ → ຕັ້ງຄ່າ (Manage → Settings), the saved copy on the iPad is used instead. */
 const SHOP = {
   name: 'DuayChai Station',
+  address: '',            // printed on the receipt
+  phone: '',              // printed on the receipt
+  footer: 'ຂອບໃຈທີ່ອຸດໜູນ · Thank you',
+  paper: 80,              // receipt width in mm: 58 or 80
+  autoPrint: false,       // print the receipt automatically after each payment
   vatRate: 0.10,          // prices include VAT; the order panel shows the VAT part
-  firstOrderNo: 1042,
-  demoPin: '1234'         // demo only: every staff member uses this PIN
+  firstOrderNo: 1001
 };
 
-/* Staff list on the log-in screen. */
+/* Staff on the log-in screen. role 'owner' can see reports and change settings.
+   Everyone starts with PIN 1234: the owner must change them in Settings. */
 const STAFF = [
-  { id: 'poy',  name: 'ພອຍ' },
-  { id: 'noy',  name: 'ນ້ອຍ' },
-  { id: 'kham', name: 'ຄຳລາ' }
+  { id: 'poy',  name: 'ພອຍ',  pin: '1234', role: 'owner' },
+  { id: 'noy',  name: 'ນ້ອຍ', pin: '1234', role: 'staff' },
+  { id: 'kham', name: 'ຄຳລາ', pin: '1234', role: 'staff' }
 ];
 
 /* Menu categories (the first one shows everything). */

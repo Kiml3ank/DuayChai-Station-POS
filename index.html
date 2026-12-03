@@ -9,13 +9,17 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon-192.png">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DuayChai POS">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta property="og:title" content="DuayChai Station POS">
-<meta property="og:description" content="Staff ordering app for a Lao coffee shop: menu, drink options, order, cash / card / LaoQR checkout. Live demo, PIN 1234.">
+<meta property="og:description" content="Staff ordering app for a Lao coffee shop: menu, drink options, order, cash / card / LaoQR checkout.">
 <meta property="og:image" content="https://kiml3ank.github.io/DuayChai-Station-POS/assets/icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Noto+Sans+Lao:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=5">
+<link rel="stylesheet" href="css/app.css?v=10">
 </head>
 <body>
 
@@ -31,8 +35,9 @@
       <p class="muted small">ເລືອກຊື່ ແລ້ວໃສ່ລະຫັດ PIN 4 ຕົວ</p>
       <div class="staff" id="staff-list" role="radiogroup" aria-label="ພະນັກງານ"></div>
       <div class="pin-dots" id="pin-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      <p class="pin-msg" id="pin-msg" role="status" aria-live="polite">PIN ທົດລອງ: 1234</p>
+      <p class="pin-msg" id="pin-msg" role="status" aria-live="polite"></p>
       <div class="keypad" id="pin-pad"></div>
+      <p class="install-tip" id="install-tip" hidden>ຕິດຕັ້ງໃສ່ iPad: ກົດປຸ່ມ <b>Share</b> (ແບ່ງປັນ) ແລ້ວເລືອກ <b>Add to Home Screen</b> (ເພີ່ມໃສ່ໜ້າຈໍຫຼັກ)</p>
     </div>
   </div>
 </section>
@@ -50,11 +55,13 @@
       <div class="head-title">
         <h1 class="h-serif">DuayChai Station</h1>
         <p class="muted small" id="head-sub"></p>
+        <p class="sync" id="sync-status" role="status" hidden></p>
       </div>
       <label class="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input type="search" id="search" placeholder="ຄົ້ນຫາເຄື່ອງດື່ມ" aria-label="ຄົ້ນຫາເຄື່ອງດື່ມ">
       </label>
+      <button type="button" class="pill-btn" id="manage">ຈັດການ</button>
       <button type="button" class="pill-btn" id="logout"><span class="avatar" id="avatar"></span>ອອກ</button>
     </header>
     <div class="chip-cats" id="chip-cats" aria-label="ໝວດເມນູ"></div>
@@ -119,10 +126,10 @@
         <p class="muted small" id="card-text"></p>
       </div>
       <div class="pay-panel center" id="pay-qr" hidden>
-        <div class="qr" id="qr" aria-label="LaoQR code"></div>
+        <div class="qr" id="qr"><img id="qr-img" alt="LaoQR ຂອງຮ້ານ" hidden></div>
         <p class="h-lao" id="qr-amount"></p>
-        <p class="muted small">ໃຫ້ລູກຄ້າສະແກນ ແລ້ວກົດຢືນຢັນເມື່ອເຫັນສະລິບໂອນເງິນ.</p>
-        <p class="demo-note">QR ຕົວຢ່າງ · demo only, not a real payment code</p>
+        <p class="muted small">ໃຫ້ລູກຄ້າສະແກນ ແລະ ໃສ່ຍອດເງິນ, ແລ້ວກົດຢືນຢັນເມື່ອເຫັນສະລິບໂອນເງິນ.</p>
+        <p class="demo-note" id="qr-missing" hidden>ຍັງບໍ່ໄດ້ໃສ່ QR ຂອງຮ້ານ: ເຈົ້າຂອງຮ້ານ ໄປທີ່ ຈັດການ → ຕັ້ງຄ່າ → LaoQR</p>
       </div>
       <button type="button" class="primary" id="confirm-pay" disabled>ຢືນຢັນການຊຳລະ</button>
     </div>
@@ -135,7 +142,52 @@
     <span class="check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
     <h1 class="h-lao" id="done-title"></h1>
     <p class="muted small" id="done-sub"></p>
-    <button type="button" class="primary pill" id="new-order">ອໍເດີໃໝ່</button>
+    <div class="done-actions">
+      <button type="button" class="primary pill" id="new-order">ອໍເດີໃໝ່</button>
+      <button type="button" class="pill-btn plain" id="print-receipt">ພິມໃບບິນ</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MANAGE: ORDERS / REPORT / SETTINGS ============ -->
+<section class="screen admin" id="screen-admin" hidden>
+  <header class="co-head">
+    <button type="button" class="icon-btn" id="admin-back" aria-label="ກັບຄືນ">‹</button>
+    <div><h1 class="h-lao">ຈັດການ</h1><p class="muted small" id="admin-sub"></p></div>
+  </header>
+  <div class="tabs admin-tabs" role="tablist">
+    <button type="button" role="tab" data-tab="orders" aria-selected="true">ອໍເດີ</button>
+    <button type="button" role="tab" data-tab="report" aria-selected="false" class="owner-only">ລາຍງານຍອດຂາຍ</button>
+    <button type="button" role="tab" data-tab="settings" aria-selected="false" class="owner-only">ຕັ້ງຄ່າ</button>
+  </div>
+
+  <div class="admin-panel" id="tab-orders">
+    <div class="toolbar">
+      <label class="small muted">ວັນທີ <input type="date" class="field" id="orders-day"></label>
+      <span class="small muted" id="orders-count"></span>
+    </div>
+    <div class="sales" id="orders-list"></div>
+  </div>
+
+  <div class="admin-panel" id="tab-report" hidden>
+    <div class="toolbar">
+      <label class="small muted">ຈາກ <input type="date" class="field" id="rep-from"></label>
+      <label class="small muted">ເຖິງ <input type="date" class="field" id="rep-to"></label>
+      <div class="quick" id="rep-quick">
+        <button type="button" data-range="today">ມື້ນີ້</button>
+        <button type="button" data-range="week">7 ມື້</button>
+        <button type="button" data-range="month">ເດືອນນີ້</button>
+      </div>
+      <span class="grow"></span>
+      <button type="button" class="pill-btn plain" id="rep-print">ພິມລາຍງານ</button>
+      <button type="button" class="pill-btn plain" id="rep-csv">ດາວໂຫຼດ Excel (CSV)</button>
+    </div>
+    <div id="report-body"></div>
+  </div>
+
+  <div class="admin-panel" id="tab-settings" hidden>
+    <div id="settings-body"></div>
+    <div class="save-bar"><button type="button" class="primary" id="settings-save">ບັນທຶກການຕັ້ງຄ່າ</button></div>
   </div>
 </section>
 
@@ -154,8 +206,9 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="print-area" aria-hidden="true"></div>
 
-<script src="js/data.js?v=1"></script>
-<script src="js/app.js?v=2"></script>
+<script src="js/data.js?v=2"></script>
+<script src="js/app.js?v=7"></script>
 </body>
 </html>

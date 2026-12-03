@@ -1,0 +1,22 @@
+# /etc/systemd/system/duaychai-pos.service
+[Unit]
+Description=DuayChai Station POS
+After=network.target
+
+[Service]
+User=duaychai
+WorkingDirectory=/opt/duaychai-pos
+ExecStart=/usr/bin/node server/server.js
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+Environment=TZ=Asia/Vientiane
+Environment=DATA_DIR=/opt/duaychai-pos/data
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/duaychai-pos/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

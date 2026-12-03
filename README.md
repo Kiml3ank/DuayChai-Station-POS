@@ -2,7 +2,7 @@
 
 A staff ordering app for **DuayChai Station**, a coffee shop in Laos, built for a tablet (1180 × 820, landscape) and a phone (390 × 844).
 
-**Live demo:** https://kiml3ank.github.io/DuayChai-Station-POS/ (pick a name and enter **PIN 1234**)
+**Web app:** https://kiml3ank.github.io/DuayChai-Station-POS/ (first start: every staff member has **PIN 1234**; the owner changes them in **ຈັດການ → ຕັ້ງຄ່າ**)
 
 - **Language:** Lao
 - **Currency:** kip (₭), with 10% VAT included in the prices
@@ -18,18 +18,45 @@ A staff ordering app for **DuayChai Station**, a coffee shop in Laos, built for 
 6. **Checkout, card or LaoQR:** staff confirm once the card terminal approves, or once they see the customer's transfer slip. The QR shown is a demo pattern, not a real payment code. **Back** returns to the order without losing it.
 7. **Payment complete:** shows the amount paid, the order number, the method and the change. **New order** clears everything and moves to the next order number; staff stay signed in.
 
+## Install on the iPad
+
+1. Open the web app link in **Safari** on the iPad.
+2. Tap **Share** → **Add to Home Screen** → **Add**. The DuayChai POS icon appears on the home screen and opens full screen, like an app.
+3. Open it once while online; after that it also works without internet.
+4. Log in as the owner (ພອຍ, PIN 1234), open **ຈັດການ → ຕັ້ງຄ່າ**, and set: each person's own PIN, the real menu and prices, shop address/phone for the receipt, receipt paper size, and the shop's LaoQR image. Tap **ບັນທຶກການຕັ້ງຄ່າ**.
+
+Use the home-screen app, not a Safari tab: data saved by the home-screen app is kept by iOS, and it is separate from Safari's.
+
+## Manage screen (ຈັດການ)
+
+- **ອໍເດີ (Orders):** today's paid orders. Tap one to see it, reprint the receipt, or (owner) void it.
+- **ລາຍງານຍອດຂາຍ (Report, owner):** sales for today / 7 days / this month or any dates: total, bills, cups, average bill, VAT, voids, by payment method, by staff, by day, best sellers. **Print** it on the receipt printer (end-of-day close) or **download CSV** for Excel.
+- **ຕັ້ງຄ່າ (Settings, owner):** shop and receipt, LaoQR image, staff and PINs (owner / staff roles), menu (add, remove, hide when sold out, price, options), option prices, and **backup / restore**.
+
+Staff can sell, print and reprint receipts and see today's orders. Only owners see reports, void bills and change settings. Five wrong PINs in a row lock the keypad for 30 seconds.
+
+## Receipts
+
+Receipts print through the iPad print dialog (AirPrint), on 58 mm, 80 mm or A4 paper. Use an AirPrint receipt printer (for example Epson TM-m30III or Star mC-Print3 with AirPrint), or any AirPrint printer. Turn on **auto print** in Settings to print after every payment.
+
+## Where the data lives
+
+- **With the server (recommended):** run [`server/`](server/README.md) on a VPS (Node.js + SQLite, setup guide included) and open the app from its address. Everything is stored in the cloud database; the iPad only queues bills while offline and sends them when the internet is back. The header shows the connection: ● connected, ○ offline, ⟳ sending.
+- **Without a server** (e.g. GitHub Pages): everything stays on that one iPad. Back up every week in Settings → **ດາວໂຫຼດໄຟລ໌ສຳຮອງ**.
+
 ## Tech
 
-Plain HTML, CSS and JavaScript, with no build step and no server. It installs as a PWA (add to home screen) and keeps the signed-in staff member, the next order number and the menu photos in the browser's local storage.
+Plain HTML, CSS and JavaScript, with no build step and no server. It installs as a PWA (add to home screen); `sw.js` caches the app so it opens offline. Sales are kept in IndexedDB; settings, the signed-in staff member, the next order number, the LaoQR image and menu photos in local storage.
 
 | File | What's in it |
 |---|---|
-| `js/data.js` | Menu, categories, staff, option prices, VAT, demo PIN (edit the shop here) |
+| `js/data.js` | Starting menu, categories, staff + PINs, option prices, VAT (after the owner saves Settings, the saved copy is used) |
+| `sw.js` | Offline cache. Bump `VERSION` after changing any file so iPads update |
 | `js/app.js` | Screens and logic |
 | `css/app.css` | Tablet and phone layouts |
 | `docs/DuayChai-Station-POS-app-guide.pdf` | The original app guide this version was rebuilt from |
 
-The tea and special drinks beyond ຊານົມ are sample items. Replace them with the shop's real menu in `js/data.js`.
+The tea and special drinks beyond ຊານົມ are sample items. Replace them with the shop's real menu in Settings (or in `js/data.js` before installing).
 
 ## Run locally
 

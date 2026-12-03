@@ -1,3 +1,6 @@
 .DS_Store
 Thumbs.db
 .vscode/
+
+# server database and backups
+data/

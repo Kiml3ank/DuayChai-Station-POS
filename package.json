@@ -1,0 +1,11 @@
+{
+  "name": "duaychai-station-pos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DuayChai Station POS: staff ordering web app + optional server (Node.js + SQLite)",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test server/server.test.js"
+  },
+  "engines": { "node": ">=22.13" }
+}
