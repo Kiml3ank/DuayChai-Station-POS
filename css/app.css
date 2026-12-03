@@ -183,13 +183,7 @@ img{max-width:100%}
 /* ---------- 7. Done ---------- */
 .paper{width:300px;max-width:100%;max-height:calc(100dvh - 64px);overflow-y:auto;background:#fff;border-radius:6px;padding:22px 20px 26px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 14px 34px rgba(0,0,0,.12);font-size:13px;line-height:1.45;color:#1d1d1d;animation:slip .45s cubic-bezier(.2,.8,.2,1)}
 @keyframes slip{from{opacity:0;transform:translateY(14px)}}
-.paper .rc hr{border:0;border-top:1px dashed #b9b6ae;margin:10px 0}
-.paper .rc-c{text-align:center}
-.paper .rc-shop{font-size:16px}
-.paper .rc-r{display:flex;justify-content:space-between;gap:10px}
-.paper .rc-r span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
-.paper .rc-o{font-size:11.5px;color:#6e6c66;padding-left:16px}
-.paper .rc-t{font-weight:700;font-size:15px}
+
 .done{display:flex;align-items:center;justify-content:center;gap:clamp(32px,6vw,88px);padding:32px 24px;background:#e3e3de}
 .done-box{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:360px}
 .check{width:62px;height:62px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;margin-bottom:6px;animation:pop2 .4s cubic-bezier(.3,1.5,.5,1)}
@@ -469,6 +463,30 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
 .save-bar .pill-btn.plain{background:transparent;border-color:#5a5a5a;color:#fff}
 .save-bar .primary.pill{background:#fff;color:var(--ink);min-height:40px;padding:0 20px}
 
+/* ---------- Receipt (same design on screen and on paper) ---------- */
+.rc{--rc-soft:#6e6c66;--rc-rule:#c9c6be;font-family:var(--lao);color:#1d1d1d;line-height:1.45}
+.rc-r{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.rc-r>span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+.rc-head{display:flex;flex-direction:column;align-items:center;gap:1px;padding-bottom:10px}
+.rc-logo{width:62%;max-width:190px;height:auto;margin-bottom:6px}
+.rc-sub{font-size:.88em;color:var(--rc-soft);text-align:center}
+.rc-title{text-align:center;font-weight:700;letter-spacing:.06em;padding:7px 0;border-top:1px solid var(--rc-rule);border-bottom:1px solid var(--rc-rule)}
+.rc-tags{display:flex;justify-content:center;gap:6px;padding-top:8px}
+.rc-tag{border:1.5px solid currentColor;border-radius:4px;padding:1px 8px;font-size:.82em;font-weight:700;letter-spacing:.04em}
+.rc-meta{padding:9px 0;font-size:.92em;border-bottom:1px dashed var(--rc-rule)}
+.rc-meta .rc-r>span:first-child{color:var(--rc-soft)}
+.rc-items{display:flex;flex-direction:column;gap:7px;padding:10px 0}
+.rc-q{font-weight:700;margin-right:2px}
+.rc-o{font-size:.84em;color:var(--rc-soft);padding-left:1.7em}
+.rc-total{border-top:3px double #1d1d1d;border-bottom:3px double #1d1d1d;padding:7px 0;font-weight:700;font-size:1.22em}
+.rc-pay{padding:8px 0 10px;display:flex;flex-direction:column;gap:2px;border-bottom:1px dashed var(--rc-rule)}
+.rc-pay .soft{color:var(--rc-soft);font-size:.92em}
+.rc-foot{text-align:center;padding-top:10px;font-size:.92em}
+/* printed report uses these */
+.rc hr{border:0;border-top:1px dashed var(--rc-rule);margin:8px 0}
+.rc-c{text-align:center}
+.rc-shop{font-size:1.15em}
+
 /* ---------- Printing (receipt / report) ---------- */
 #print-area{display:none}
 @page{margin:3mm}
@@ -476,13 +494,7 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
   body{background:#fff}
   body>*:not(#print-area){display:none!important}
   #print-area{display:block!important;width:var(--paper,80mm);max-width:100%;color:#000;font:12px/1.4 var(--lao)}
-  .rc hr{border:0;border-top:1px dashed #000;margin:6px 0}
-  .rc-c{text-align:center}
-  .rc-shop{font-size:15px}
-  .rc-r{display:flex;justify-content:space-between;gap:8px}
-  .rc-r span:last-child{white-space:nowrap}
-  .rc-o{font-size:11px;padding-left:14px}
-  .rc-t{font-weight:700;font-size:14px}
+  #print-area .rc{--rc-soft:#000;--rc-rule:#000;color:#000}
 }
 
 /* ================= PHONE (< 900px) ================= */

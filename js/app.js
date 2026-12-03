@@ -620,27 +620,40 @@
     const area = $('#print-area');
     area.innerHTML = html;
     area.style.setProperty('--paper', (cfg.shop.paper || 80) + 'mm');
-    setTimeout(() => window.print(), 60);
+    // wait for the logo so it is on the paper
+    const imgs = $$('img', area).filter(i => !i.complete);
+    Promise.all(imgs.map(i => new Promise(r => { i.onload = i.onerror = r; }))).then(() => setTimeout(() => window.print(), 60));
   }
   function receiptHTML(sale, copy) {
     const sh = cfg.shop, vr = Math.round((sale.vatRate != null ? sale.vatRate : sh.vatRate) * 100);
-    const r = (a, b, cls) => `<div class="rc-r${cls ? ' ' + cls : ''}"><span>${a}</span><span>${b}</span></div>`;
+    const row = (a, b, cls) => `<div class="rc-r${cls ? ' ' + cls : ''}"><span>${a}</span><span>${b}</span></div>`;
+    const items = sale.lines.map(l => `<div class="rc-item">
+        <div class="rc-r"><span><b class="rc-q">${l.qty}×</b> ${esc(l.name)}</span><span>${kip(l.total)}</span></div>
+        ${l.opts || l.qty > 1 ? `<div class="rc-o">${[l.opts ? esc(l.opts) : '', l.qty > 1 ? '@ ' + kip(l.unit || l.total / l.qty) : ''].filter(Boolean).join(' · ')}</div>` : ''}
+      </div>`).join('');
+    const where = sale.mode === 'dine' ? 'ກິນຢູ່ຮ້ານ' + (sale.ref ? ' · ໂຕະ ' + esc(sale.ref) : '') : 'ກັບບ້ານ' + (sale.ref ? ' · ' + esc(sale.ref) : '');
     return `<div class="rc">
-      <div class="rc-c"><b class="rc-shop">${esc(sh.name)}</b>${sh.address ? `<div>${esc(sh.address)}</div>` : ''}${sh.phone ? `<div>ໂທ ${esc(sh.phone)}</div>` : ''}</div>
-      <hr>
-      ${r('ບິນ #' + sale.no, dateStr(sale.at) + ' ' + timeStr(sale.at))}
-      ${r(esc(whereText(sale.mode, sale.ref)), esc(sale.staffName))}
-      ${copy ? '<div class="rc-c"><b>** ສຳເນົາ / COPY **</b></div>' : ''}
-      ${sale.void ? '<div class="rc-c"><b>** ຍົກເລີກແລ້ວ / VOID **</b></div>' : ''}
-      <hr>
-      ${sale.lines.map(l => r(l.qty + '× ' + esc(l.name), kip(l.total)) + (l.opts ? `<div class="rc-o">${esc(l.opts)}</div>` : '')).join('')}
-      <hr>
-      ${r('ລວມທັງໝົດ', kip(sale.total), 'rc-t')}
-      ${r('ລວມ VAT ' + vr + '% ແລ້ວ', kip(sale.vat))}
-      ${r(METHOD_NAME[sale.method], kip(sale.received))}
-      ${sale.method === 'cash' ? r('ເງິນທອນ', kip(sale.change)) : ''}
-      <hr>
-      <div class="rc-c">${esc(sh.footer || '')}</div>
+      <div class="rc-head">
+        <img class="rc-logo" src="assets/logo.png" alt="${esc(sh.name)}">
+        ${sh.address ? `<div class="rc-sub">${esc(sh.address)}</div>` : ''}
+        ${sh.phone ? `<div class="rc-sub">ໂທ ${esc(sh.phone)}</div>` : ''}
+      </div>
+      <div class="rc-title">ໃບບິນຮັບເງິນ</div>
+      ${copy || sale.void ? `<div class="rc-tags">${copy ? '<span class="rc-tag">ສຳເນົາ · COPY</span>' : ''}${sale.void ? '<span class="rc-tag">ຍົກເລີກ · VOID</span>' : ''}</div>` : ''}
+      <div class="rc-meta">
+        ${row('ເລກບິນ', '#' + sale.no)}
+        ${row('ວັນທີ', dateStr(sale.at) + ' · ' + timeStr(sale.at))}
+        ${row('ພະນັກງານ', esc(sale.staffName))}
+        ${row('ປະເພດ', where)}
+      </div>
+      <div class="rc-items">${items}</div>
+      <div class="rc-total">${row('ລວມທັງໝົດ', kip(sale.total))}</div>
+      <div class="rc-pay">
+        ${row('ລວມ VAT ' + vr + '% ແລ້ວ', kip(sale.vat), 'soft')}
+        ${row('ຊຳລະດ້ວຍ ' + METHOD_NAME[sale.method], kip(sale.received))}
+        ${sale.method === 'cash' ? row('ເງິນທອນ', kip(sale.change)) : ''}
+      </div>
+      <div class="rc-foot">${esc(sh.footer || '')}</div>
     </div>`;
   }
   const printReceipt = (sale, copy) => printHTML(receiptHTML(sale, copy));
