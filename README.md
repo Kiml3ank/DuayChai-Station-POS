@@ -10,13 +10,13 @@ A staff ordering app for **DuayChai Station**, a coffee shop in Laos, built for 
 
 ## Flow
 
-1. **Log in:** pick your name and enter a 4-digit PIN. The PIN is checked automatically after the 4th digit; a wrong PIN clears the dots and shows a red message.
-2. **Menu:** on a tablet the categories sit in the left sidebar and the order stays open on the right. On a phone the categories scroll along the top and the order opens from the bar at the bottom. Search filters drinks by name. Each card shows its photo, its price and how many are already in the order. Drop a photo onto a card, or use **browse files**, to set the menu picture (saved on that device).
-3. **Customize a drink:** set temperature, size, sweetness and milk; the extra cost is shown on each option. Add up to 3 extra shots at +₭8,000 each, and a note for special requests. The price updates as the options change. Tap a line in the order to reopen it and **Update**.
-4. **Current order:** choose dine-in (table number) or takeaway (customer name). Use + and − on each line, **Remove** a line, or **Clear** the whole order. The total includes 10% VAT; **Charge** opens checkout.
-5. **Checkout, cash:** quick-amount buttons (exact, next ₭10,000, next ₭100,000) and a keypad. The change is calculated live, and **Confirm** unlocks once enough cash is entered.
-6. **Checkout, card or LaoQR:** staff confirm once the card terminal approves, or once they see the customer's transfer slip. The QR shown is a demo pattern, not a real payment code. **Back** returns to the order without losing it.
-7. **Payment complete:** shows the amount paid, the order number, the method and the change. **New order** clears everything and moves to the next order number; staff stay signed in.
+1. **Log in:** pick your name and enter a 4-digit PIN (checked after the 4th digit). The app asks for the PIN every time it opens, and again after it has been in the background for a while (owner sets: straight away / 1 / 5 minutes); the order in progress is kept.
+2. **Menu:** categories (with icons) on the left on a tablet, along the top on a phone. Search, photo cards (default Unsplash photos, replaceable by the owner), and a badge with how many are already in the order.
+3. **Customize a drink:** temperature, size, sweetness, milk and any option groups the owner adds (e.g. toppings), extra shots and a note; the price updates live.
+4. **Current order:** dine-in (table) or takeaway (name), + / − / remove, clear. Total includes 10% VAT.
+5. **Checkout, cash:** quick amounts and a keypad; shows what is still owed, then the change.
+6. **Checkout, LaoQR:** (1) the customer pays the shop's LaoQR; (2) staff photograph the customer's transfer slip. The app reads the slip's QR from the photo (BCEL One "One proof", Indochina Bank and other Lao bank slips) and **a slip can be used on one bill only**: a reused slip is blocked, across all iPads. The slip photo is kept with the bill for the owner. Card: confirm when the terminal approves.
+7. **Payment complete:** the bill is shown on screen and can be printed. Bills are numbered by day: **03122026-1, 03122026-2, …** (the count restarts every day).
 
 ## Install on the iPad
 
@@ -40,6 +40,8 @@ Staff do not see the ຈັດການ button. The owner gets a sidebar with:
 
 Five wrong PINs in a row lock the keypad for 30 seconds.
 
+LaoQR bills in **ອໍເດີ** are tagged ✓ slip / check slip / reused slip, with the slip reference and photo. The owner can also rename, add and delete categories, add option choices and whole option groups, and set a photo for each drink.
+
 ## Receipts
 
 Receipts print through the iPad print dialog (AirPrint), on 58 mm, 80 mm or A4 paper. Use an AirPrint receipt printer (for example Epson TM-m30III or Star mC-Print3 with AirPrint), or any AirPrint printer. Turn on **auto print** in Settings to print after every payment.
@@ -51,13 +53,15 @@ Receipts print through the iPad print dialog (AirPrint), on 58 mm, 80 mm or A4 p
 
 ## Tech
 
-Plain HTML, CSS and JavaScript, with no build step and no server. It installs as a PWA (add to home screen); `sw.js` caches the app so it opens offline. Sales are kept in IndexedDB; settings, the signed-in staff member, today's bill count, the LaoQR image and menu photos in local storage.
+Plain HTML, CSS and JavaScript, with no build step. It installs as a PWA (add to home screen); `sw.js` caches the app so it opens offline, and the app checks for a newer version and reloads itself at a safe moment (the version shows on the login screen). Slip QR codes are read in the browser with [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0, bundled in `js/vendor/`). Sales are kept in IndexedDB; settings, the signed-in staff member, today's bill count, the LaoQR image and menu photos in local storage.
 
 | File | What's in it |
 |---|---|
 | `js/data.js` | Starting menu, categories, staff + PINs, option prices, VAT (after the owner saves Settings, the saved copy is used) |
 | `sw.js` | Offline cache. Bump `VERSION` after changing any file so iPads update |
 | `js/app.js` | Screens and logic |
+| `assets/menu/` | Default drink photos (Unsplash, see `CREDITS.md`) |
+| `server/` | Optional cloud server: Node.js + SQLite, API, tests, VPS guide |
 | `css/app.css` | Tablet and phone layouts |
 | `docs/DuayChai-Station-POS-app-guide.pdf` | The original app guide this version was rebuilt from |
 
@@ -69,3 +73,7 @@ The tea and special drinks beyond ຊານົມ are sample items. Replace them
 python -m http.server 8000
 # open http://localhost:8000
 ```
+
+## Author
+
+Created by **Phisith THIPPHAVONG** · +856 20 9830 8033 · kimbank258@gmail.com
