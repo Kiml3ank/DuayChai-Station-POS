@@ -232,7 +232,7 @@
     const wait = Math.ceil((lockedUntil - Date.now()) / 1000);
     if (wait > 0) { m.textContent = 'ໃສ່ຜິດຫຼາຍເທື່ອ, ລໍຖ້າ ' + wait + ' ວິນາທີ'; m.classList.add('err'); return; }
     m.textContent = typeof err === 'string' ? err : err ? 'ລະຫັດ PIN ບໍ່ຖືກຕ້ອງ, ລອງໃໝ່'
-      : allDefaultPins() ? 'ຕັ້ງຄ່າເລີ່ມຕົ້ນ: PIN ' + DEFAULT_PIN + ' · ເຈົ້າຂອງຮ້ານ ກະລຸນາປ່ຽນ PIN ໃນ ຈັດການ → ຕັ້ງຄ່າ' : '';
+      : allDefaultPins() ? 'PIN ເລີ່ມຕົ້ນ ' + DEFAULT_PIN + ' · ປ່ຽນໄດ້ໃນ ຈັດການ → ຕັ້ງຄ່າ' : '';
     m.classList.toggle('err', !!err);
   }
   function pinKey(k) {
@@ -632,7 +632,7 @@
     $('#orders-day').value = dayKey();
     $('#orders-day').disabled = !owner;                              // staff see today's orders only
     $('#orders-day').max = dayKey();
-    sd = null; dirty = false; leaveArmed = false;
+    sd = null; dirty = false; leaveArmed = false; syncSaveBar();
     setTab(owner && adminTab !== 'orders' ? adminTab : 'orders');
     show('admin');
   }
@@ -785,130 +785,236 @@
   }
 
   /* ---- Settings (owner): shop, receipt, LaoQR, staff, menu, option prices, backup ---- */
-  const touch = () => { dirty = true; leaveArmed = false; };
-  function field(label, value, onInput, opts = {}) {
-    const w = el('label', 'set-field' + (opts.wide ? ' wide' : ''));
-    w.appendChild(el('span', 'muted small', label));
-    const i = el('input', 'field');
-    i.type = opts.type || 'text'; i.value = value == null ? '' : value;
-    if (opts.inputMode) i.inputMode = opts.inputMode;
-    if (opts.maxLength) i.maxLength = opts.maxLength;
-    if (opts.placeholder) i.placeholder = opts.placeholder;
-    i.addEventListener('input', () => { onInput(i.value); touch(); });
-    w.appendChild(i); return w;
-  }
-  function select(label, value, choices, onChange) {
-    const w = el('label', 'set-field'); w.appendChild(el('span', 'muted small', label));
-    const s = el('select', 'field');
-    choices.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; o.selected = String(v) === String(value); s.appendChild(o); });
-    s.addEventListener('change', () => { onChange(s.value); touch(); });
-    w.appendChild(s); return w;
-  }
-  function check(label, value, onChange) {
-    const w = el('label', 'set-check'); const c = el('input'); c.type = 'checkbox'; c.checked = !!value;
-    c.addEventListener('change', () => { onChange(c.checked); touch(); });
-    w.append(c, el('span', '', label)); return w;
-  }
-  const button = (text, cls, fn) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
-  const section = (title, note) => { const s = el('section', 'card set-sec'); s.appendChild(el('h3', 'rep-h', title)); if (note) s.appendChild(el('p', 'muted small', note)); return s; };
+  const touch = () => { dirty = true; leaveArmed = false; syncSaveBar(); };
+  function syncSaveBar() { $('#save-bar').classList.toggle('show', dirty); }
+  const ICON_TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l.9 12.1a1 1 0 0 0 1 .9h7.2a1 1 0 0 0 1-.9L17.5 7M9.5 7V4.5h5V7"/></svg>';
   const toInt = (v) => Math.max(0, Math.round(+String(v).replace(/[^\d]/g, '') || 0));
 
-  function renderSettings() {
-    const box = $('#settings-body'); box.innerHTML = '';
-    if (sd.staff.some(s => cloud.on ? s.isDefaultPin && !s.pin : s.pin === DEFAULT_PIN)) box.appendChild(el('p', 'warn', 'ມີພະນັກງານທີ່ຍັງໃຊ້ PIN ເລີ່ມຕົ້ນ ' + DEFAULT_PIN + ': ກະລຸນາປ່ຽນໃຫ້ແຕ່ລະຄົນມີ PIN ຂອງຕົນເອງ.'));
+  // small form building blocks, all styled to match the order screens
+  function input(value, onInput, o = {}) {
+    const i = el('input', 'field' + (o.cls ? ' ' + o.cls : ''));
+    i.type = o.type || 'text'; i.value = value == null ? '' : value;
+    if (o.inputMode) i.inputMode = o.inputMode;
+    if (o.maxLength) i.maxLength = o.maxLength;
+    if (o.placeholder) i.placeholder = o.placeholder;
+    if (o.label) i.setAttribute('aria-label', o.label);
+    if (o.autocomplete) i.autocomplete = o.autocomplete;
+    i.addEventListener('input', () => { onInput(i.value); touch(); });
+    return i;
+  }
+  function money(value, onInput, label) {                 // "₭ 30000"
+    const w = el('span', 'money');
+    w.appendChild(el('span', 'money-sym', '₭'));
+    w.appendChild(input(value, v => onInput(toInt(v)), { inputMode: 'numeric', label, cls: 'num-in' }));
+    return w;
+  }
+  function field(label, value, onInput, o = {}) {
+    const w = el('label', 'set-field' + (o.wide ? ' wide' : ''));
+    w.appendChild(el('span', 'set-label', label));
+    w.appendChild(o.money ? money(value, onInput, label) : input(value, onInput, o));
+    return w;
+  }
+  function select(label, value, choices, onChange) {
+    const s = el('select', 'field'); s.setAttribute('aria-label', label);
+    choices.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; o.selected = String(v) === String(value); s.appendChild(o); });
+    s.addEventListener('change', () => { onChange(s.value); touch(); });
+    return s;
+  }
+  function toggle(label, value, onChange, o = {}) {        // on/off switch
+    const w = el('label', 'switch');
+    const c = el('input'); c.type = 'checkbox'; c.setAttribute('role', 'switch'); c.checked = !!value;
+    c.addEventListener('change', () => { onChange(c.checked); touch(); });
+    w.append(c, el('span', 'track'), el('span', o.hideLabel ? 'sr-only' : 'switch-label', label));
+    return w;
+  }
+  function segmented(label, value, choices, onChange) {   // same look as dine-in / takeaway
+    const g = el('div', 'segment seg-sm'); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', label);
+    choices.forEach(([v, t]) => {
+      const b = el('button', '', t); b.type = 'button'; b.setAttribute('aria-pressed', String(v) === String(value));
+      b.addEventListener('click', () => { onChange(v); touch(); [...g.children].forEach(x => x.setAttribute('aria-pressed', x === b)); });
+      g.appendChild(b);
+    });
+    return g;
+  }
+  const button = (text, cls, fn) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+  const iconButton = (label, fn) => { const b = button('', 'icon-act', fn); b.innerHTML = ICON_TRASH; b.setAttribute('aria-label', label); b.title = label; return b; };
+  function section(id, title, note) {
+    const s = el('section', 'set-sec'); s.id = 'set-' + id; s.setAttribute('aria-labelledby', 'set-h-' + id);
+    const h = el('header', 'set-head'); const t = el('h3', 'set-title', title); t.id = 'set-h-' + id;
+    h.appendChild(t); if (note) h.appendChild(el('p', 'set-note', note));
+    s.appendChild(h); return s;
+  }
+  function line(label, hint, control) {                    // label on the left, control on the right
+    const r = el('div', 'set-line'), t = el('div', 'set-line-text');
+    t.appendChild(el('span', 'set-line-label', label));
+    if (hint) t.appendChild(el('span', 'set-note', hint));
+    r.append(t, control); return r;
+  }
 
-    // Shop + receipt
-    const shop = section('ຮ້ານ ແລະ ໃບບິນ');
+  const SECTIONS = [['shop', 'ຮ້ານ ແລະ ໃບບິນ'], ['qr', 'LaoQR'], ['staff', 'ພະນັກງານ'], ['menu', 'ເມນູ ແລະ ລາຄາ'], ['prices', 'ລາຄາຕົວເລືອກ'], ['backup', 'ສຳຮອງຂໍ້ມູນ']];
+  let navObserver = null;
+  function renderSettingsNav() {
+    const nav = $('#set-nav'); nav.innerHTML = '';
+    SECTIONS.forEach(([id, name]) => {
+      const b = button(name, '', () => { $('#set-' + id).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+      b.dataset.sec = id; nav.appendChild(b);
+    });
+    if (navObserver) navObserver.disconnect();
+    if (!('IntersectionObserver' in window)) return;
+    navObserver = new IntersectionObserver((entries) => {        // highlight the section being read
+      entries.forEach(e => { if (e.isIntersecting) $$('#set-nav button').forEach(b => b.setAttribute('aria-current', b.dataset.sec === e.target.id.slice(4))); });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    $$('#settings-body .set-sec').forEach(s => navObserver.observe(s));
+  }
+
+  function renderSettings() {
+    const keepY = window.scrollY;
+    const box = $('#settings-body'); box.innerHTML = '';
+    const defaultPin = (s) => cloud.on ? s.isDefaultPin && !s.pin : s.pin === DEFAULT_PIN;
+
+    /* Shop + receipt */
+    const shop = section('shop', 'ຮ້ານ ແລະ ໃບບິນ', 'ຂໍ້ມູນນີ້ພິມຢູ່ຫົວ ແລະ ທ້າຍໃບບິນ.');
     const g1 = el('div', 'set-grid');
     g1.append(
       field('ຊື່ຮ້ານ', sd.shop.name, v => { sd.shop.name = v; }),
-      field('ເບີໂທ', sd.shop.phone, v => { sd.shop.phone = v; }, { inputMode: 'tel' }),
-      field('ທີ່ຢູ່ (ພິມໃນໃບບິນ)', sd.shop.address, v => { sd.shop.address = v; }, { wide: true }),
-      field('ຂໍ້ຄວາມທ້າຍໃບບິນ', sd.shop.footer, v => { sd.shop.footer = v; }, { wide: true }),
-      select('ຂະໜາດເຈ້ຍ', sd.shop.paper, [[58, '58 mm'], [80, '80 mm'], [210, 'A4']], v => { sd.shop.paper = +v; }),
-      field('ເລກອໍເດີຕໍ່ໄປ', state.orderNo, v => { sd._nextNo = toInt(v); }, { inputMode: 'numeric' }));
-    shop.append(g1, check('ພິມໃບບິນອັດຕະໂນມັດຫຼັງຊຳລະເງິນ', sd.shop.autoPrint, v => { sd.shop.autoPrint = v; }));
-    shop.appendChild(button('ພິມໃບບິນທົດລອງ', 'pill-btn plain', () => {
-      const keep = cfg; cfg = sd;
-      printReceipt({ no: state.orderNo, at: Date.now(), mode: 'dine', ref: '5', staffName: me().name, lines: [{ name: 'ລາເຕ້', opts: 'ເຢັນ · M', qty: 1, total: 40000 }], total: 40000, vat: vatOf(40000), method: 'cash', received: 50000, change: 10000 });
-      cfg = keep;
-    }));
+      field('ເບີໂທ', sd.shop.phone, v => { sd.shop.phone = v; }, { inputMode: 'tel', placeholder: '020 xxxx xxxx' }),
+      field('ທີ່ຢູ່', sd.shop.address, v => { sd.shop.address = v; }, { wide: true, placeholder: 'ບ້ານ, ເມືອງ, ແຂວງ' }),
+      field('ຂໍ້ຄວາມທ້າຍໃບບິນ', sd.shop.footer, v => { sd.shop.footer = v; }, { wide: true }));
+    shop.appendChild(g1);
+    const lines = el('div', 'set-lines');
+    lines.append(
+      line('ຂະໜາດເຈ້ຍ', 'ຕາມເຄື່ອງພິມໃບບິນຂອງຮ້ານ', segmented('ຂະໜາດເຈ້ຍ', sd.shop.paper, [[58, '58 mm'], [80, '80 mm'], [210, 'A4']], v => { sd.shop.paper = +v; })),
+      line('ພິມອັດຕະໂນມັດ', 'ພິມໃບບິນທັນທີຫຼັງຢືນຢັນການຊຳລະ', toggle('ພິມອັດຕະໂນມັດ', sd.shop.autoPrint, v => { sd.shop.autoPrint = v; }, { hideLabel: true })),
+      line('ເລກອໍເດີຕໍ່ໄປ', 'ປ່ຽນເມື່ອຕ້ອງການເລີ່ມນັບໃໝ່', input(state.orderNo, v => { sd._nextNo = toInt(v); }, { inputMode: 'numeric', label: 'ເລກອໍເດີຕໍ່ໄປ', cls: 'num-in short' })),
+      line('ທົດລອງພິມ', 'ພິມໃບບິນຕົວຢ່າງດ້ວຍຂໍ້ມູນຂ້າງເທິງ', button('ພິມໃບບິນທົດລອງ', 'pill-btn plain', () => {
+        const keep = cfg; cfg = sd;
+        printReceipt({ no: state.orderNo, at: Date.now(), mode: 'dine', ref: '5', staffName: me().name, lines: [{ name: 'ລາເຕ້', opts: 'ເຢັນ · M', qty: 1, total: 40000 }], total: 40000, vat: vatOf(40000), method: 'cash', received: 50000, change: 10000 });
+        cfg = keep;
+      })));
+    shop.appendChild(lines);
     box.appendChild(shop);
 
-    // LaoQR
-    const qr = section('LaoQR ຂອງຮ້ານ', 'ຖ່າຍຮູບ ຫຼື ບັນທຶກ QR ຮັບເງິນຂອງຮ້ານຈາກແອັບທະນາຄານ (BCEL One, LDB, JDB…) ແລ້ວອັບໂຫຼດບ່ອນນີ້. ລູກຄ້າຈະສະແກນ ແລະ ໃສ່ຍອດເງິນເອງ.');
+    /* LaoQR */
+    const qr = section('qr', 'LaoQR ຂອງຮ້ານ', 'ບັນທຶກຮູບ QR ຮັບເງິນຂອງຮ້ານຈາກແອັບທະນາຄານ (BCEL One, LDB, JDB…) ແລ້ວອັບໂຫຼດ. ລູກຄ້າສະແກນ ແລະ ໃສ່ຍອດເງິນເອງ.');
     const qrRow = el('div', 'qr-row');
-    if (sdQR) { const im = el('img', 'qr-prev'); im.src = sdQR; im.alt = 'LaoQR'; qrRow.appendChild(im); }
+    const tile = el('div', 'qr-tile' + (sdQR ? '' : ' empty'));
+    if (sdQR) { const im = el('img'); im.src = sdQR; im.alt = 'LaoQR ຂອງຮ້ານ'; tile.appendChild(im); } else tile.appendChild(el('span', '', 'ຍັງບໍ່ມີ QR'));
+    const acts = el('div', 'qr-acts');
     const up = el('label', 'pill-btn plain'); up.append(sdQR ? 'ປ່ຽນຮູບ QR' : 'ອັບໂຫຼດຮູບ QR');
     const fi = el('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.hidden = true;
     fi.addEventListener('change', () => { if (fi.files[0]) readImage(fi.files[0], 700, 'image/png', (u) => { sdQR = u; touch(); renderSettings(); }); });
-    up.appendChild(fi); qrRow.appendChild(up);
-    if (sdQR) qrRow.appendChild(button('ລຶບ', 'pill-btn danger', () => { sdQR = null; touch(); renderSettings(); }));
-    qr.appendChild(qrRow); box.appendChild(qr);
+    up.appendChild(fi); acts.appendChild(up);
+    if (sdQR) acts.appendChild(button('ລຶບ QR', 'text-btn quiet-danger', () => { sdQR = null; touch(); renderSettings(); }));
+    qrRow.append(tile, acts); qr.appendChild(qrRow); box.appendChild(qr);
 
-    // Staff
-    const st = section('ພະນັກງານ ແລະ PIN', 'ເຈົ້າຂອງຮ້ານ ເບິ່ງລາຍງານ, ຍົກເລີກບິນ ແລະ ປ່ຽນການຕັ້ງຄ່າໄດ້. ພະນັກງານ ຂາຍ ແລະ ພິມໃບບິນໄດ້ເທົ່ານັ້ນ.');
+    /* Staff */
+    const st = section('staff', 'ພະນັກງານ ແລະ PIN', 'ເຈົ້າຂອງຮ້ານ: ເບິ່ງລາຍງານ, ຍົກເລີກບິນ, ປ່ຽນການຕັ້ງຄ່າ. ພະນັກງານ: ຂາຍ ແລະ ພິມໃບບິນ.');
+    const defaults = sd.staff.filter(defaultPin).length;
+    if (defaults) st.appendChild(el('p', 'warn', defaults + ' ຄົນຍັງໃຊ້ PIN ເລີ່ມຕົ້ນ ' + DEFAULT_PIN + ': ຕັ້ງ PIN ໃໝ່ໃຫ້ແຕ່ລະຄົນ.'));
+    const table = el('div', 'staff-table');
+    const head = el('div', 'staff-row head'); ['', 'ຊື່', cloud.on ? 'PIN ໃໝ່' : 'PIN', 'ສິດ', ''].forEach(t => head.appendChild(el('span', '', t)));
+    table.appendChild(head);
     sd.staff.forEach((s, i) => {
-      const row = el('div', 'set-row');
+      const row = el('div', 'staff-row');
+      const pinBox = el('div', 'pin-cell');
+      pinBox.appendChild(input(s.pin, v => { s.pin = v.replace(/\D/g, ''); }, {
+        inputMode: 'numeric', maxLength: 4, type: 'tel', label: 'PIN ' + (s.name || ''), cls: 'num-in pin-in', autocomplete: 'off',
+        placeholder: cloud.on && !s._new ? '••••' : '4 ຕົວ' }));
+      if (defaultPin(s)) pinBox.appendChild(el('span', 'badge-warn', 'PIN ເລີ່ມຕົ້ນ'));
+      const self = s.id === state.staff;
       row.append(
-        field('ຊື່', s.name, v => { s.name = v.trim(); }),
-        field(cloud.on && !s._new ? 'PIN ໃໝ່ (ວ່າງ = ບໍ່ປ່ຽນ)' : 'PIN 4 ຕົວ', s.pin, v => { s.pin = v.replace(/\D/g, ''); },
-          { inputMode: 'numeric', maxLength: 4, type: 'tel', placeholder: cloud.on && !s._new ? '••••' : '' }),
-        select('ສິດ', s.role, [['staff', 'ພະນັກງານ'], ['owner', 'ເຈົ້າຂອງຮ້ານ']], v => { s.role = v; }),
-        button('ລຶບ', 'pill-btn danger', () => {
-          if (s.id === state.staff) { toast('ລຶບຕົວເອງບໍ່ໄດ້'); return; }
-          sd.staff.splice(i, 1); touch(); renderSettings();
-        }));
-      st.appendChild(row);
+        el('span', 'ini', (s.name || '?').charAt(0)),
+        input(s.name, v => { s.name = v.trim(); }, { label: 'ຊື່ພະນັກງານ', placeholder: 'ຊື່' }),
+        pinBox,
+        segmented('ສິດ', s.role, [['staff', 'ພະນັກງານ'], ['owner', 'ເຈົ້າຂອງຮ້ານ']], v => { s.role = v; }),
+        self ? el('span', 'me-tag', 'ທ່ານ') : iconButton('ລຶບ ' + (s.name || 'ພະນັກງານ'), () => { sd.staff.splice(i, 1); touch(); renderSettings(); }));
+      table.appendChild(row);
     });
-    st.appendChild(button('+ ເພີ່ມພະນັກງານ', 'pill-btn plain', () => { sd.staff.push({ id: 's' + Date.now(), name: '', pin: '', role: 'staff', _new: true }); touch(); renderSettings(); }));
+    st.appendChild(table);
+    st.appendChild(button('+ ເພີ່ມພະນັກງານ', 'add-btn', () => { sd.staff.push({ id: 's' + Date.now(), name: '', pin: '', role: 'staff', _new: true }); touch(); renderSettings(); }));
+    if (cloud.on) st.appendChild(el('p', 'set-note', 'ປ່ອຍຊ່ອງ PIN ວ່າງ = ໃຊ້ PIN ເດີມ. ຄົນທີ່ຖືກປ່ຽນ PIN ຈະຖືກອອກຈາກລະບົບ.'));
     box.appendChild(st);
 
-    // Menu
-    const mn = section('ເມນູ ແລະ ລາຄາ', 'ລາຄາເປັນກີບ ລວມ VAT ແລ້ວ. ປິດ "ມີຂາຍ" ເພື່ອເຊື່ອງເມນູທີ່ໝົດຊົ່ວຄາວ.');
+    /* Menu, grouped by category */
+    const mn = section('menu', 'ເມນູ ແລະ ລາຄາ', 'ລາຄາເປັນກີບ ລວມ VAT ແລ້ວ. ປິດ "ມີຂາຍ" ເພື່ອເຊື່ອງເມນູທີ່ໝົດຊົ່ວຄາວ. ກົດຕົວເລືອກເພື່ອເປີດ/ປິດ.');
     const OPT_NAMES = { temp: 'ອຸນຫະພູມ', size: 'ຂະໜາດ', sweet: 'ຄວາມຫວານ', milk: 'ນົມ' };
-    sd.menu.forEach((m, i) => {
-      const row = el('div', 'menu-row' + (m.off ? ' off' : ''));
-      const g = el('div', 'set-grid');
-      g.append(
-        field('ຊື່ເມນູ', m.name, v => { m.name = v.trim(); }),
-        field('ລາຄາ (₭)', m.price, v => { m.price = toInt(v); }, { inputMode: 'numeric' }),
-        select('ໝວດ', m.cat, sd.categories.filter(c => c.id !== 'all').map(c => [c.id, c.name]), v => { m.cat = v; }),
-        field('ລາຍລະອຽດ', m.desc, v => { m.desc = v; }));
-      const opts = el('div', 'set-checks');
-      opts.appendChild(check('ມີຂາຍ', !m.off, v => { m.off = !v; row.classList.toggle('off', !v); }));
-      Object.keys(OPT_NAMES).forEach(k => opts.appendChild(check(OPT_NAMES[k], m.opts.includes(k), v => {
-        m.opts = Object.keys(OPT_NAMES).filter(x => x === k ? v : m.opts.includes(x));
-      })));
-      opts.appendChild(check('ເພີ່ມຊັອດ', m.shot, v => { m.shot = v; }));
-      opts.appendChild(button('ລຶບເມນູ', 'pill-btn danger', () => { sd.menu.splice(i, 1); touch(); renderSettings(); }));
-      row.append(g, opts); mn.appendChild(row);
+    const cats = sd.categories.filter(c => c.id !== 'all');
+    const mhead = el('div', 'menu-row head');
+    ['ຊື່ເມນູ', 'ລາຄາ', 'ໝວດ', 'ມີຂາຍ', ''].forEach(t => mhead.appendChild(el('span', '', t)));
+    mn.appendChild(mhead);
+    cats.forEach(cat => {
+      const items = sd.menu.filter(m => m.cat === cat.id);
+      const grp = el('div', 'menu-group');
+      const gh = el('div', 'menu-group-head'); gh.append(el('h4', '', cat.name), el('span', 'muted small', items.length + ' ລາຍການ'));
+      grp.appendChild(gh);
+      items.forEach(m => {
+        const row = el('div', 'menu-row' + (m.off ? ' off' : ''));
+        row.dataset.id = m.id;
+        const chips = el('div', 'opt-chips'); chips.setAttribute('aria-label', 'ຕົວເລືອກຂອງ ' + m.name);
+        const chip = (label, on, flip) => {
+          const b = button(label, 'opt-chip', () => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); flip(v); touch(); });
+          b.setAttribute('aria-pressed', !!on); return b;
+        };
+        Object.keys(OPT_NAMES).forEach(k => chips.appendChild(chip(OPT_NAMES[k], m.opts.includes(k), v => {
+          m.opts = Object.keys(OPT_NAMES).filter(x => x === k ? v : m.opts.includes(x));
+        })));
+        chips.appendChild(chip('ເພີ່ມຊັອດ', m.shot, v => { m.shot = v; }));
+        row.append(
+          input(m.name, v => { m.name = v.trim(); }, { label: 'ຊື່ເມນູ', placeholder: 'ຊື່ເມນູ', cls: 'name-in' }),
+          money(m.price, v => { m.price = v; }, 'ລາຄາ ' + m.name),
+          select('ໝວດ', m.cat, cats.map(c => [c.id, c.name]), v => { m.cat = v; touch(); renderSettings(); }),
+          toggle('ມີຂາຍ ' + m.name, !m.off, v => { m.off = !v; row.classList.toggle('off', !v); }, { hideLabel: true }),
+          iconButton('ລຶບ ' + (m.name || 'ເມນູ'), () => { sd.menu.splice(sd.menu.indexOf(m), 1); touch(); renderSettings(); }),
+          input(m.desc, v => { m.desc = v; }, { label: 'ລາຍລະອຽດ ' + m.name, placeholder: 'ລາຍລະອຽດສັ້ນໆ', cls: 'desc-in' }),
+          chips);
+        grp.appendChild(row);
+      });
+      grp.appendChild(button('+ ເພີ່ມເມນູໃນ ' + cat.name, 'add-btn', () => {
+        const id = 'm' + Date.now();
+        sd.menu.push({ id, cat: cat.id, name: '', desc: '', price: 0, opts: ['temp', 'size', 'sweet'] });
+        touch(); renderSettings();
+        const name = $('#set-menu [data-id="' + id + '"] .name-in'); if (name) name.focus();
+      }));
+      mn.appendChild(grp);
     });
-    mn.appendChild(button('+ ເພີ່ມເມນູ', 'pill-btn plain', () => {
-      sd.menu.push({ id: 'm' + Date.now(), cat: (sd.categories.find(c => c.id !== 'all') || {}).id, name: '', desc: '', price: 0, opts: ['temp', 'size', 'sweet'] });
-      touch(); renderSettings();
-    }));
     box.appendChild(mn);
 
-    // Option prices
-    const op = section('ລາຄາຕົວເລືອກເພີ່ມ', 'ລາຄາທີ່ບວກເພີ່ມຈາກລາຄາເມນູ (₭).');
-    const og = el('div', 'set-grid');
-    Object.values(sd.options).forEach(G => G.choices.forEach(c => og.appendChild(field(G.label + ' · ' + c.name, c.add, v => { c.add = toInt(v); }, { inputMode: 'numeric' }))));
-    og.appendChild(field(sd.shot.label + ' (ຕໍ່ຊັອດ)', sd.shot.price, v => { sd.shot.price = toInt(v); }, { inputMode: 'numeric' }));
-    op.appendChild(og); box.appendChild(op);
+    /* Option prices */
+    const op = section('prices', 'ລາຄາຕົວເລືອກ', 'ລາຄາທີ່ບວກເພີ່ມຈາກລາຄາເມນູ. 0 = ບໍ່ບວກເພີ່ມ.');
+    Object.values(sd.options).forEach(G => {
+      const grp = el('div', 'price-group'); grp.appendChild(el('h4', '', G.label));
+      const g = el('div', 'price-grid');
+      G.choices.forEach(c => g.appendChild(field(c.name, c.add, v => { c.add = v; }, { money: true })));
+      grp.appendChild(g); op.appendChild(grp);
+    });
+    const sg = el('div', 'price-group'); sg.appendChild(el('h4', '', sd.shot.label));
+    const sgg = el('div', 'price-grid'); sgg.appendChild(field('ຕໍ່ຊັອດ', sd.shot.price, v => { sd.shot.price = v; }, { money: true }));
+    sg.appendChild(sgg); op.appendChild(sg);
+    box.appendChild(op);
 
-    // Backup
-    const bk = cloud.on
-      ? section('ສຳຮອງຂໍ້ມູນ', 'ຂໍ້ມູນທັງໝົດເກັບໄວ້ໃນ cloud (ເຊີບເວີຂອງຮ້ານ) ແລະ ສຳຮອງອັດຕະໂນມັດທຸກມື້. ດາວໂຫຼດສຳເນົາໄວ້ເອງໄດ້ທຸກເວລາ.')
-      : section('ສຳຮອງຂໍ້ມູນ', 'ຂໍ້ມູນທັງໝົດເກັບໄວ້ໃນ iPad ເຄື່ອງນີ້ເທົ່ານັ້ນ. ສຳຮອງທຸກອາທິດ (Save to Files / iCloud Drive / ສົ່ງ Email).');
-    const br = el('div', 'qr-row');
-    br.appendChild(button('ດາວໂຫຼດໄຟລ໌ສຳຮອງ', 'pill-btn plain', exportBackup));
-    const rl = el('label', 'pill-btn plain'); rl.append('ກູ້ຄືນຈາກໄຟລ໌ສຳຮອງ');
-    const ri = el('input'); ri.type = 'file'; ri.accept = '.json,application/json'; ri.hidden = true;
-    ri.addEventListener('change', () => { if (ri.files[0]) importBackup(ri.files[0]); });
-    rl.appendChild(ri); if (!cloud.on) br.appendChild(rl);
-    bk.appendChild(br); box.appendChild(bk);
+    /* Backup */
+    const bk = section('backup', 'ສຳຮອງຂໍ້ມູນ', cloud.on
+      ? 'ຂໍ້ມູນທັງໝົດຢູ່ໃນ cloud ແລະ ສຳຮອງອັດຕະໂນມັດທຸກມື້.'
+      : 'ຂໍ້ມູນທັງໝົດຢູ່ໃນ iPad ເຄື່ອງນີ້ເທົ່ານັ້ນ: ສຳຮອງທຸກອາທິດ.');
+    const bl = el('div', 'set-lines');
+    bl.appendChild(line('ດາວໂຫຼດໄຟລ໌ສຳຮອງ', 'ເມນູ, ພະນັກງານ, ການຕັ້ງຄ່າ ແລະ ຍອດຂາຍທັງໝົດ ເປັນໄຟລ໌ດຽວ', button('ດາວໂຫຼດ', 'pill-btn plain', exportBackup)));
+    if (!cloud.on) {
+      const rl = el('label', 'pill-btn plain'); rl.append('ເລືອກໄຟລ໌');
+      const ri = el('input'); ri.type = 'file'; ri.accept = '.json,application/json'; ri.hidden = true;
+      ri.addEventListener('change', () => { if (ri.files[0]) importBackup(ri.files[0]); });
+      rl.appendChild(ri);
+      bl.appendChild(line('ກູ້ຄືນຈາກໄຟລ໌ສຳຮອງ', 'ໃຊ້ເມື່ອຍ້າຍໄປ iPad ເຄື່ອງໃໝ່', rl));
+    }
+    bk.appendChild(bl); box.appendChild(bk);
+
+    renderSettingsNav(); syncSaveBar();
+    window.scrollTo(0, keepY);
   }
+
+  $('#settings-discard').addEventListener('click', () => {
+    sd = clone(cfg); sdQR = shopQR; dirty = false; leaveArmed = false;
+    renderSettings(); toast('ຍົກເລີກການປ່ຽນແປງແລ້ວ');
+  });
 
   $('#settings-save').addEventListener('click', async () => {
     const err = validate(sd);
@@ -916,7 +1022,7 @@
     const btn = $('#settings-save');
     if (cloud.on) {                                               // cloud: the server saves it for every iPad
       const { staff, _nextNo, ...rest } = sd;
-      btn.disabled = true;
+      btn.disabled = true; btn.textContent = 'ກຳລັງບັນທຶກ…';
       try {
         await api('PUT', 'config', {
           config: Object.assign(rest, { staff: staff.map(s => ({ id: s.id, name: s.name, role: s.role, pin: s.pin || '' })) }),
@@ -924,11 +1030,11 @@
         });
         await pullConfig();
       } catch (e) {
-        btn.disabled = false;
+        btn.disabled = false; btn.textContent = 'ບັນທຶກການຕັ້ງຄ່າ';
         toast(!e.status ? 'ບໍ່ມີອິນເຕີເນັດ: ຕ້ອງອອນລາຍເພື່ອບັນທຶກການຕັ້ງຄ່າ' : e.status === 401 || e.status === 403 ? 'ກະລຸນາອອກ ແລ້ວເຂົ້າລະບົບເຈົ້າຂອງຮ້ານໃໝ່ (ອອນລາຍ)' : 'ບັນທຶກບໍ່ສຳເລັດ: ' + e.message);
         return;
       }
-      btn.disabled = false;
+      btn.disabled = false; btn.textContent = 'ບັນທຶກການຕັ້ງຄ່າ';
       sd = clone(cfg); sdQR = shopQR;
     } else {
       if (sd._nextNo) { state.orderNo = sd._nextNo; store.set('orderNo', state.orderNo); }

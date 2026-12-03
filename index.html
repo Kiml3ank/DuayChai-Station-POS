@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Noto+Sans+Lao:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=11">
+<link rel="stylesheet" href="css/app.css?v=14">
 </head>
 <body>
 
@@ -186,8 +186,15 @@
   </div>
 
   <div class="admin-panel" id="tab-settings" hidden>
-    <div id="settings-body"></div>
-    <div class="save-bar"><button type="button" class="primary" id="settings-save">ບັນທຶກການຕັ້ງຄ່າ</button></div>
+    <div class="set-layout">
+      <nav class="set-nav" id="set-nav" aria-label="ໝວດການຕັ້ງຄ່າ"></nav>
+      <div id="settings-body"></div>
+    </div>
+    <div class="save-bar" id="save-bar" role="region" aria-label="ບັນທຶກການປ່ຽນແປງ">
+      <span class="save-msg">ມີການປ່ຽນແປງທີ່ຍັງບໍ່ໄດ້ບັນທຶກ</span>
+      <button type="button" class="pill-btn plain" id="settings-discard">ຍົກເລີກ</button>
+      <button type="button" class="primary pill" id="settings-save">ບັນທຶກການຕັ້ງຄ່າ</button>
+    </div>
   </div>
 </section>
 
@@ -209,6 +216,6 @@
 <div id="print-area" aria-hidden="true"></div>
 
 <script src="js/data.js?v=2"></script>
-<script src="js/app.js?v=7"></script>
+<script src="js/app.js?v=9"></script>
 </body>
 </html>
