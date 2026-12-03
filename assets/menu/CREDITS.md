@@ -7,6 +7,7 @@ The owner can replace any of them in Manage → Menu.
 | File | Unsplash photo |
 |---|---|
 | espresso.jpg | https://images.unsplash.com/photo-1559496417-e7f25cb247f3 |
+| latte.jpg | https://images.unsplash.com/photo-1541167760496-1628856ab772 |
 | americano.jpg | https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd |
 | cappuccino.jpg | https://images.unsplash.com/photo-1509042239860-f550ce710b93 |
 | flatwhite.jpg | https://images.unsplash.com/photo-1534778101976-62847782c213 |

@@ -100,6 +100,9 @@ test('staff cannot read old sales or download the backup', async () => {
 test('menu photos are shared', async () => {
   assert.equal((await call('PUT', '/api/images/latte', { data: 'data:image/jpeg;base64,AAAA' }, staff)).status, 200);
   assert.equal((await call('GET', '/api/images', null, owner)).json.images.latte, 'data:image/jpeg;base64,AAAA');
+  assert.equal((await call('DELETE', '/api/images/latte', null, staff)).status, 403);  // only the owner removes photos
+  assert.equal((await call('DELETE', '/api/images/latte', null, owner)).status, 200);
+  assert.equal((await call('GET', '/api/images', null, owner)).json.images.latte, undefined);
 });
 
 test('expenses: owner only, add, edit, list by date, delete', async () => {

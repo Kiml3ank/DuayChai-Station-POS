@@ -315,6 +315,13 @@ async function api(req, res, url, send) {
     return send(200, { ok: true });
   }
 
+  const imgDel = /^DELETE \/api\/images\/([\w-]{1,60})$/.exec(route);
+  if (imgDel) {                                                   // back to the default photo
+    if (!need('owner')) return;
+    db.prepare('DELETE FROM images WHERE id = ?').run(imgDel[1]);
+    return send(200, { ok: true });
+  }
+
   if (route === 'GET /api/backup') {
     if (!need('owner')) return;
     return send(200, {

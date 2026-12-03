@@ -471,6 +471,8 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
 .menu-row .opt-chips{grid-column:3/-1}
 .photo-btn{grid-row:span 2;align-self:start;width:56px;height:56px;border-radius:12px;background:var(--sunk) center/cover no-repeat;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;color:#a3a09a;font-size:20px;font-weight:600;overflow:hidden}
 .photo-btn input{display:none}
+.menu-row{position:relative}
+.photo-reset{position:absolute;left:0;top:74px;width:56px;font-size:10.5px;color:var(--danger);text-decoration:underline;text-underline-offset:2px;padding:2px 0}
 .photo-btn .cam{position:absolute;right:3px;bottom:3px;width:20px;height:20px;border-radius:50%;background:rgba(251,251,249,.95);display:flex;align-items:center;justify-content:center;box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .photo-btn .cam svg{width:12px;height:12px;fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round}
 .photo-btn:hover{outline:2px solid var(--ink);outline-offset:1px}

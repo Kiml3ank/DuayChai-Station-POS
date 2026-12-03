@@ -139,6 +139,8 @@
     try {
       const r = await api('GET', 'images');
       Object.entries(r.images).forEach(([id, url]) => store.set('img:' + id, url));
+      // photos removed on the server (back to the default) are forgotten on this iPad too
+      cfg.menu.forEach(m => { if (!r.images[m.id] && store.get('img:' + m.id, null)) try { localStorage.removeItem('dcs:img:' + m.id); } catch (e) {} });
       if (!$('#screen-pos').hidden) renderCards();
     } catch (e) {}
   }
@@ -1498,6 +1500,16 @@
         pin.addEventListener('change', () => { if (pin.files[0]) saveImage(m, pin.files[0], done); });
         const cam = el('span', 'cam'); cam.innerHTML = CAM_ICON;
         ph.append(pin, cam);
+        if (store.get('img:' + m.id, null)) {                       // own photo: offer to go back to the default
+          const rm = el('button', 'photo-reset', 'ລຶບຮູບ'); rm.type = 'button'; rm.title = 'ໃຊ້ຮູບເລີ່ມຕົ້ນ';
+          rm.addEventListener('click', async (e) => {
+            e.preventDefault(); e.stopPropagation();
+            try { if (cloud.on) await api('DELETE', 'images/' + encodeURIComponent(m.id)); localStorage.removeItem('dcs:img:' + m.id); }
+            catch (err) { toast(!err.status ? 'ຕ້ອງອອນລາຍເພື່ອລຶບຮູບ' : 'ລຶບຮູບບໍ່ສຳເລັດ'); return; }
+            toast('ໃຊ້ຮູບເລີ່ມຕົ້ນແລ້ວ'); renderCards(); renderSettings();
+          });
+          row.appendChild(rm);
+        }
         ['dragenter', 'dragover'].forEach(t => ph.addEventListener(t, (e) => { e.preventDefault(); ph.classList.add('over'); }));
         ['dragleave', 'drop'].forEach(t => ph.addEventListener(t, () => ph.classList.remove('over')));
         ph.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) saveImage(m, f, done); });
