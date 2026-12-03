@@ -14,8 +14,7 @@ const SHOP = {
   paper: 80,              // receipt width in mm: 58 or 80
   autoPrint: false,       // print the receipt automatically after each payment
   lockAfter: 60,          // seconds away from the app before the PIN is asked again (0 = straight away)
-  vatRate: 0.10,          // prices include VAT; the order panel shows the VAT part
-  firstOrderNo: 1001
+  vatRate: 0.10           // prices include VAT; the order panel shows the VAT part
 };
 
 /* Staff on the log-in screen. role 'owner' can see reports and change settings.

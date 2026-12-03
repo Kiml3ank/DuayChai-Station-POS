@@ -59,7 +59,6 @@ if (!getKV('config')) {
   const d = loadDefaults();
   tx(() => {
     setKV('config', { shop: d.SHOP, categories: d.CATEGORIES, options: d.OPTIONS, shot: d.SHOT, menu: d.MENU });
-    setKV('nextNo', { no: d.SHOP.firstOrderNo, setAt: 0 });
     d.STAFF.forEach((s, i) => {
       const salt = crypto.randomBytes(12).toString('hex');
       db.prepare('INSERT INTO staff (id, name, role, salt, pin_check, sort) VALUES (?, ?, ?, ?, ?, ?)')
@@ -78,8 +77,12 @@ function staffForClient(withChecks, owner) {
     return o;
   });
 }
-function maxSaleNo() { const r = db.prepare('SELECT MAX(no) AS m FROM sales').get(); return r.m || 0; }
-function nextNo() { const n = getKV('nextNo', { no: 1, setAt: 0 }); return { no: Math.max(n.no, maxSaleNo() + 1), setAt: n.setAt }; }
+// Bill numbers restart every day: 03122026-1, 03122026-2 … `no` is the day's count, `code` the printed number.
+function nextNo(day) {
+  if (!DAY.test(day || '')) return null;
+  const r = db.prepare("SELECT MAX(no) AS m FROM sales WHERE day = ? AND json_extract(data, '$.code') IS NOT NULL").get(day);
+  return { day, no: (r.m || 0) + 1 };
+}
 
 /* ---------------- Sessions + login limits ---------------- */
 function auth(req) {
@@ -105,6 +108,7 @@ function cleanSale(s) {
   if (!s || typeof s !== 'object') return null;
   if (typeof s.id !== 'string' || s.id.length > 120 || !DAY.test(s.day) || !isInt(s.at) || !isInt(s.no) || !isInt(s.total)) return null;
   if (!['cash', 'card', 'qr'].includes(s.method) || !Array.isArray(s.lines) || s.lines.length > 200) return null;
+  if (s.code != null && (typeof s.code !== 'string' || !/^\d{8}-\d{1,6}$/.test(s.code))) return null;
   const copy = { ...s }; delete copy.synced;
   return copy;
 }
@@ -161,7 +165,7 @@ async function api(req, res, url, send) {
 
   if (route === 'GET /api/config') {
     if (!need()) return;
-    return send(200, { config: { ...getKV('config'), staff: staffForClient(true, user.role === 'owner') }, qr: getKV('qr', null), nextNo: nextNo(), me: user });
+    return send(200, { config: { ...getKV('config'), staff: staffForClient(true, user.role === 'owner') }, qr: getKV('qr', null), nextNo: nextNo(url.searchParams.get('day')), me: user });
   }
 
   if (route === 'PUT /api/config') {
@@ -175,7 +179,6 @@ async function api(req, res, url, send) {
       const { staff, ...rest } = c;
       setKV('config', rest);
       if ('qr' in b) setKV('qr', b.qr || null);
-      if (isInt(b.nextNo) && b.nextNo > 0) setKV('nextNo', { no: b.nextNo, setAt: Date.now() });
       const keep = new Set();
       staff.forEach((s, i) => {
         keep.add(s.id);
@@ -221,7 +224,7 @@ async function api(req, res, url, send) {
         accepted.push(s.id);
       }
     });
-    return send(200, { ok: true, ids: accepted, nextNo: nextNo() });
+    return send(200, { ok: true, ids: accepted, nextNo: nextNo(b.today) });
   }
 
   if (route === 'GET /api/sales') {
@@ -281,7 +284,7 @@ async function api(req, res, url, send) {
     if (!need('owner')) return;
     return send(200, {
       app: 'duaychai-pos', version: 1, at: new Date().toISOString(), server: true,
-      config: { ...getKV('config'), staff: staffForClient(false, false) }, qr: getKV('qr', null), orderNo: nextNo().no,
+      config: { ...getKV('config'), staff: staffForClient(false, false) }, qr: getKV('qr', null),
       sales: db.prepare('SELECT data FROM sales ORDER BY at').all().map(r => JSON.parse(r.data)),
       expenses: db.prepare('SELECT id, day, category, note, amount, by_name AS byName, created FROM expenses ORDER BY day').all()
     });

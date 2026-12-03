@@ -77,7 +77,7 @@
   /* ---------------- State ---------------- */
   const state = {
     staff: store.get('staff', null),        // signed-in staff id
-    orderNo: store.get('orderNo', cfg.shop.firstOrderNo),
+    seq: store.get('seq', { day: '', n: 1 }),     // today's bill count: bills read 03122026-1, 03122026-2 …
     category: 'all', query: '',
     mode: 'dine', ref: '',                  // dine-in table number / takeaway customer name
     lines: [],                              // { key, id, opts:{temp,size,sweet,milk}, shots, note, qty }
@@ -120,14 +120,12 @@
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
   }
-  function adoptNextNo(n) {                                       // order numbers come from the server
-    if (!n) return;
-    if (n.setAt > store.get('nextNoSetAt', 0)) { state.orderNo = n.no; store.set('nextNoSetAt', n.setAt); }
-    else state.orderNo = Math.max(state.orderNo, n.no);
-    store.set('orderNo', state.orderNo);
+  function adoptNextNo(n) {                                       // keep the day's count in step with other iPads
+    if (!n || n.day !== dayKey()) return;
+    todaySeq(); state.seq.n = Math.max(state.seq.n, n.no); store.set('seq', state.seq);
   }
   async function pullConfig() {
-    const r = await api('GET', 'config');
+    const r = await api('GET', 'config?day=' + dayKey());
     cfg = Object.assign(clone(DEFAULTS), r.config);
     cfg.shop = Object.assign(clone(SHOP), r.config.shop || {});
     store.set('config', cfg);
@@ -152,7 +150,7 @@
       cloud.pending = todo.length;
       for (let i = 0; i < todo.length && Object.keys(cloud.tokens).length; i += 200) {
         const batch = todo.slice(i, i + 200);
-        const r = await api('POST', 'sales', { sales: batch });
+        const r = await api('POST', 'sales', { sales: batch, today: dayKey() });
         const ok = new Set(r.ids);
         for (const s of batch) if (ok.has(s.id)) { s.synced = true; await db.put(s); cloud.pending--; }
         adoptNextNo(r.nextNo);
@@ -228,6 +226,11 @@
     if (line.note) parts.push('“' + line.note + '”');
     return parts.join(' · ');
   }
+  // bill numbers: date + the day's count, e.g. 03122026-1 (old bills keep their #1001 style number)
+  function todaySeq() { const t = dayKey(); if (state.seq.day !== t) { state.seq = { day: t, n: 1 }; store.set('seq', state.seq); } return state.seq.n; }
+  const codeFor = (day, n) => day.slice(8, 10) + day.slice(5, 7) + day.slice(0, 4) + '-' + n;
+  const nextCode = () => codeFor(dayKey(), todaySeq());
+  const billNo = (sale) => sale.code || '#' + sale.no;
   const keyOf = (l) => [l.id, JSON.stringify(l.opts), l.shots || 0, l.note || ''].join('|');
 
   /* ================= 1. LOG IN ================= */
@@ -506,8 +509,8 @@
   function renderOrder() {
     const s = me() || {};
     const count = orderCount(), total = orderTotal();
-    $('#head-sub').textContent = 'ອໍເດີ #' + state.orderNo + ' · ພະນັກງານ ' + s.name;
-    $('#order-sub').textContent = '#' + state.orderNo + ' · ' + count + ' ລາຍການ';
+    $('#head-sub').textContent = 'ບິນ ' + nextCode() + ' · ພະນັກງານ ' + s.name;
+    $('#order-sub').textContent = nextCode() + ' · ' + count + ' ລາຍການ';
     const box = $('#lines'); box.innerHTML = '';
     if (!state.lines.length) box.appendChild(el('p', 'empty-order', 'ຍັງບໍ່ມີລາຍການ: ກົດເຄື່ອງດື່ມເພື່ອເພີ່ມ'));
     state.lines.forEach(l => {
@@ -549,7 +552,7 @@
   const whereText = (mode, ref) => mode === 'dine' ? 'ກິນຢູ່ຮ້ານ' + (ref ? ' · ໂຕະ ' + ref : '') : 'ກັບບ້ານ' + (ref ? ' · ' + ref : '');
   function openCheckout() {
     const total = orderTotal();
-    $('#co-sub').textContent = 'ອໍເດີ #' + state.orderNo + ' · ' + whereText(state.mode, state.ref);
+    $('#co-sub').textContent = 'ບິນ ' + nextCode() + ' · ' + whereText(state.mode, state.ref);
     const box = $('#co-lines'); box.innerHTML = '';
     state.lines.forEach(l => {
       const r = el('div', 'co-line');
@@ -608,8 +611,8 @@
     const s = me(), total = orderTotal(), now = Date.now();
     const got = state.method === 'cash' ? (+state.cash || 0) : total;
     const sale = {
-      id: dayKey(new Date(now)) + '-' + state.orderNo + '-' + now,
-      no: state.orderNo, at: now, day: dayKey(new Date(now)),
+      id: dayKey(new Date(now)) + '-' + todaySeq() + '-' + now,
+      no: todaySeq(), code: nextCode(), at: now, day: dayKey(new Date(now)),
       staff: s.id, staffName: s.name, mode: state.mode, ref: state.ref,
       lines: state.lines.map(l => ({ id: l.id, name: itemById(l.id).name, opts: optSummary(l), qty: l.qty, unit: unitPrice(l), total: lineTotal(l) })),
       count: orderCount(), total, vat: vatOf(total), vatRate: cfg.shop.vatRate,
@@ -618,10 +621,10 @@
     let saved = true;
     try { await db.put(sale); } catch (e) { saved = false; console.error(e); }
     lastSale = sale;
-    state.orderNo += 1; store.set('orderNo', state.orderNo);       // the number is used up once paid
+    state.seq.n += 1; store.set('seq', state.seq);                 // the number is used up once paid
     state.lines = []; state.ref = ''; state.cash = ''; $('#order-ref').value = '';
     $('#done-title').textContent = 'ຊຳລະແລ້ວ ' + kip(total);
-    $('#done-sub').textContent = 'ອໍເດີ #' + sale.no + ' · ' + METHOD_NAME[sale.method] +
+    $('#done-sub').textContent = 'ບິນ ' + billNo(sale) + ' · ' + METHOD_NAME[sale.method] +
       (sale.method === 'cash' ? ' · ເງິນທອນ ' + kip(sale.change) : '');
     $('#done-receipt').innerHTML = receiptHTML(sale);
     show('done'); $('#new-order').focus();
@@ -658,7 +661,7 @@
       <div class="rc-title">ໃບບິນຮັບເງິນ</div>
       ${copy || sale.void ? `<div class="rc-tags">${copy ? '<span class="rc-tag">ສຳເນົາ · COPY</span>' : ''}${sale.void ? '<span class="rc-tag">ຍົກເລີກ · VOID</span>' : ''}</div>` : ''}
       <div class="rc-meta">
-        ${row('ເລກບິນ', '#' + sale.no)}
+        ${row('ເລກບິນ', billNo(sale))}
         ${row('ວັນທີ', dateStr(sale.at) + ' · ' + timeStr(sale.at))}
         ${row('ພະນັກງານ', esc(sale.staffName))}
         ${row('ປະເພດ', where)}
@@ -733,7 +736,7 @@
       const tags = el('span', 'tags');
       if (waiting.has(sale.id)) tags.appendChild(el('span', 'tag wait', 'ລໍຖ້າສົ່ງ'));
       tags.appendChild(el('span', 'tag', sale.void ? 'ຍົກເລີກ' : METHOD_NAME[sale.method]));
-      sm.append(el('b', '', '#' + sale.no), el('span', 'muted', timeStr(sale.at)), el('span', 'grow', sale.staffName + ' · ' + whereText(sale.mode, sale.ref)),
+      sm.append(el('b', '', billNo(sale)), el('span', 'muted', timeStr(sale.at)), el('span', 'grow', sale.staffName + ' · ' + whereText(sale.mode, sale.ref)),
         tags, el('b', 'num', kip(sale.total)));
       d.appendChild(sm);
       const body = el('div', 'sale-body');
@@ -753,7 +756,7 @@
         vd.addEventListener('click', async () => {
           if (!vd.dataset.armed) { vd.dataset.armed = '1'; vd.textContent = 'ກົດອີກຄັ້ງເພື່ອຢືນຢັນການຍົກເລີກ'; return; }
           sale.void = true; sale.voidBy = me().name; sale.voidAt = Date.now(); sale.synced = false;
-          try { await db.put(sale); toast('ຍົກເລີກບິນ #' + sale.no + ' ແລ້ວ'); } catch (e) { toast('ບັນທຶກບໍ່ສຳເລັດ'); }
+          try { await db.put(sale); toast('ຍົກເລີກບິນ ' + billNo(sale) + ' ແລ້ວ'); } catch (e) { toast('ບັນທຶກບໍ່ສຳເລັດ'); }
           cloud.dirty = true; await syncSales();
           renderOrders();
         });
@@ -1070,7 +1073,7 @@
   const csvCell = (v) => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   function salesCSV(list) {
     const rows = [['date', 'time', 'order_no', 'staff', 'type', 'table_or_name', 'payment', 'item', 'options', 'qty', 'unit_price', 'line_total', 'order_total', 'vat', 'voided']];
-    list.forEach(s => s.lines.forEach(l => rows.push([s.day, timeStr(s.at), s.no, s.staffName, s.mode === 'dine' ? 'dine-in' : 'takeaway', s.ref, METHOD_NAME[s.method],
+    list.forEach(s => s.lines.forEach(l => rows.push([s.day, timeStr(s.at), billNo(s), s.staffName, s.mode === 'dine' ? 'dine-in' : 'takeaway', s.ref, METHOD_NAME[s.method],
       l.name, l.opts, l.qty, l.unit, l.total, s.total, s.vat, s.void ? 'yes' : ''])));
     return '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');   // BOM so Excel shows Lao text
   }
@@ -1261,10 +1264,9 @@
       line('ຂະໜາດເຈ້ຍ', 'ຕາມເຄື່ອງພິມໃບບິນຂອງຮ້ານ', segmented('ຂະໜາດເຈ້ຍ', sd.shop.paper, [[58, '58 mm'], [80, '80 mm'], [210, 'A4']], v => { sd.shop.paper = +v; })),
       line('ລັອກໜ້າຈໍ', 'ຖາມ PIN ອີກເມື່ອອອກໄປແອັບອື່ນ ຫຼື ປິດໜ້າຈໍ iPad', segmented('ລັອກໜ້າຈໍ', sd.shop.lockAfter == null ? 60 : sd.shop.lockAfter, [[0, 'ທັນທີ'], [60, '1 ນາທີ'], [300, '5 ນາທີ']], v => { sd.shop.lockAfter = +v; })),
       line('ພິມອັດຕະໂນມັດ', 'ພິມໃບບິນທັນທີຫຼັງຢືນຢັນການຊຳລະ', toggle('ພິມອັດຕະໂນມັດ', sd.shop.autoPrint, v => { sd.shop.autoPrint = v; }, { hideLabel: true })),
-      line('ເລກອໍເດີຕໍ່ໄປ', 'ປ່ຽນເມື່ອຕ້ອງການເລີ່ມນັບໃໝ່', input(state.orderNo, v => { sd._nextNo = toInt(v); }, { inputMode: 'numeric', label: 'ເລກອໍເດີຕໍ່ໄປ', cls: 'num-in short' })),
       line('ທົດລອງພິມ', 'ພິມໃບບິນຕົວຢ່າງດ້ວຍຂໍ້ມູນຂ້າງເທິງ', button('ພິມໃບບິນທົດລອງ', 'pill-btn plain', () => {
         const keep = cfg; cfg = sd;
-        printReceipt({ no: state.orderNo, at: Date.now(), mode: 'dine', ref: '5', staffName: me().name, lines: [{ name: 'ລາເຕ້', opts: 'ເຢັນ · M', qty: 1, total: 40000 }], total: 40000, vat: vatOf(40000), method: 'cash', received: 50000, change: 10000 });
+        printReceipt({ no: todaySeq(), code: nextCode(), at: Date.now(), mode: 'dine', ref: '5', staffName: me().name, lines: [{ name: 'ລາເຕ້', opts: 'ເຢັນ · M', qty: 1, total: 40000 }], total: 40000, vat: vatOf(40000), method: 'cash', received: 50000, change: 10000 });
         cfg = keep;
       })));
     shop.appendChild(lines);
@@ -1444,12 +1446,12 @@
     if (err) { toast(err); return; }
     const btn = $('#settings-save');
     if (cloud.on) {                                               // cloud: the server saves it for every iPad
-      const { staff, _nextNo, ...rest } = sd;
+      const { staff, ...rest } = sd;
       btn.disabled = true; btn.textContent = 'ກຳລັງບັນທຶກ…';
       try {
         await api('PUT', 'config', {
           config: Object.assign(rest, { staff: staff.map(s => ({ id: s.id, name: s.name, role: s.role, pin: s.pin || '' })) }),
-          qr: sdQR, nextNo: _nextNo || undefined
+          qr: sdQR
         });
         await pullConfig();
       } catch (e) {
@@ -1460,8 +1462,6 @@
       btn.disabled = false; btn.textContent = 'ບັນທຶກການຕັ້ງຄ່າ';
       sd = clone(cfg); sdQR = shopQR;
     } else {
-      if (sd._nextNo) { state.orderNo = sd._nextNo; store.set('orderNo', state.orderNo); }
-      delete sd._nextNo;
       cfg = sd; sd = clone(cfg);
       if (!store.set('config', cfg)) { toast('ບັນທຶກບໍ່ສຳເລັດ (ພື້ນທີ່ເຕັມ)'); return; }
       shopQR = sdQR; if (shopQR) store.set('qr', shopQR); else try { localStorage.removeItem('dcs:qr'); } catch (e) {}
@@ -1500,7 +1500,7 @@
     let sales = [];
     try { sales = await db.all(); } catch (e) { toast('ອ່ານຍອດຂາຍບໍ່ໄດ້'); return; }
     const expenses = await db.expRange('0000-01-01', '9999-12-31').catch(() => []);
-    const data = { app: 'duaychai-pos', version: 1, at: new Date().toISOString(), config: cfg, qr: shopQR, orderNo: state.orderNo, sales, expenses };
+    const data = { app: 'duaychai-pos', version: 1, at: new Date().toISOString(), config: cfg, qr: shopQR, sales, expenses };
     download('duaychai-backup_' + dayKey() + '.json', JSON.stringify(data), 'application/json');
   }
   function importBackup(file) {
@@ -1512,7 +1512,8 @@
       try { for (const s of data.sales || []) await db.put(s); for (const x of data.expenses || []) await db.expPut(x); } catch (e) { toast('ກູ້ຄືນຍອດຂາຍບໍ່ສຳເລັດ'); return; }
       cfg = Object.assign(clone(DEFAULTS), data.config); store.set('config', cfg);
       shopQR = data.qr || null; if (shopQR) store.set('qr', shopQR);
-      if (data.orderNo > state.orderNo) { state.orderNo = data.orderNo; store.set('orderNo', state.orderNo); }
+      const today = (data.sales || []).filter(x => x.day === dayKey() && x.code).reduce((m, x) => Math.max(m, x.no + 1), 1);
+      todaySeq(); state.seq.n = Math.max(state.seq.n, today); store.set('seq', state.seq);
       sd = clone(cfg); sdQR = shopQR; dirty = false;
       toast('ກູ້ຄືນແລ້ວ: ' + (data.sales || []).length + ' ບິນ');
       if (!me() || !isOwner()) { logout(); return; }

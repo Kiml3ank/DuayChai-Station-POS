@@ -77,7 +77,7 @@ All JSON. Send `Authorization: Bearer <token>` after logging in.
 | GET | `/api/staff` | anyone | names for the log-in screen (no PINs) |
 | POST | `/api/login` | anyone | `{ staffId, pin }` → `{ token, staff }` |
 | POST | `/api/logout` | signed in | ends this token |
-| GET | `/api/config` | signed in | shop, menu, options, staff, LaoQR, next order number |
+| GET | `/api/config?day=YYYY-MM-DD` | signed in | shop, menu, options, staff, LaoQR, next bill number for that day |
 | PUT | `/api/config` | owner | save settings; `staff[].pin` only when changing it |
 | POST | `/api/sales` | signed in | `{ sales: [...] }` upload (safe to send twice; only owners can void) |
 | GET | `/api/sales?from=YYYY-MM-DD&to=YYYY-MM-DD` | owner (staff: today) | bills in a date range |

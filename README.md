@@ -51,7 +51,7 @@ Receipts print through the iPad print dialog (AirPrint), on 58 mm, 80 mm or A4 p
 
 ## Tech
 
-Plain HTML, CSS and JavaScript, with no build step and no server. It installs as a PWA (add to home screen); `sw.js` caches the app so it opens offline. Sales are kept in IndexedDB; settings, the signed-in staff member, the next order number, the LaoQR image and menu photos in local storage.
+Plain HTML, CSS and JavaScript, with no build step and no server. It installs as a PWA (add to home screen); `sw.js` caches the app so it opens offline. Sales are kept in IndexedDB; settings, the signed-in staff member, today's bill count, the LaoQR image and menu photos in local storage.
 
 | File | What's in it |
 |---|---|

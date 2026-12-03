@@ -17,7 +17,7 @@ const call = async (method, p, body, token) => {
   });
   return { status: r.status, json: (r.headers.get('content-type') || '').includes('json') ? await r.json() : await r.text() };
 };
-const sale = (id, extra) => ({ id, day: '2026-12-03', at: Date.now(), no: 1001, staff: 'noy', staffName: 'ນ້ອຍ', mode: 'dine', ref: '',
+const sale = (id, extra) => ({ id, day: '2026-12-03', at: Date.now(), no: 1, code: '03122026-1', staff: 'noy', staffName: 'ນ້ອຍ', mode: 'dine', ref: '',
   lines: [{ id: 'latte', name: 'ລາເຕ້', opts: '', qty: 1, unit: 30000, total: 30000 }], count: 1, total: 30000, vat: 2727,
   method: 'cash', received: 30000, change: 0, void: false, ...extra });
 
@@ -51,11 +51,11 @@ test('login: wrong PIN rejected, lockout after 5, right PIN gives a token', asyn
 
 test('config needs login; owner sees default-PIN warning', async () => {
   assert.equal((await call('GET', '/api/config')).status, 401);
-  const r = await call('GET', '/api/config', null, owner);
+  const r = await call('GET', '/api/config?day=2026-12-03', null, owner);
   assert.equal(r.json.config.shop.name, 'DuayChai Station');
   assert.equal(r.json.config.menu.length, 14);
   assert.equal(r.json.config.staff[0].isDefaultPin, true);
-  assert.equal(r.json.nextNo.no, 1001);
+  assert.deepEqual(r.json.nextNo, { day: '2026-12-03', no: 1 });
 });
 
 test('only the owner can change settings; changing a PIN logs that person out', async () => {
@@ -65,7 +65,7 @@ test('only the owner can change settings; changing a PIN logs that person out', 
   cfg.staff.push({ id: 'new1', name: 'ແກ້ວ', role: 'staff', pin: '' });
   assert.equal((await call('PUT', '/api/config', { config: cfg }, owner)).status, 400);   // new staff without PIN
   cfg.staff[3].pin = '4321';
-  assert.equal((await call('PUT', '/api/config', { config: cfg, nextNo: 2000 }, owner)).status, 200);
+  assert.equal((await call('PUT', '/api/config', { config: cfg }, owner)).status, 200);
   assert.equal((await call('GET', '/api/config', null, staff)).status, 401);             // noy's old session ended
   assert.equal((await call('POST', '/api/login', { staffId: 'noy', pin: '1234' })).status, 401);
   staff = (await call('POST', '/api/login', { staffId: 'noy', pin: '5678' })).json.token;
@@ -74,9 +74,9 @@ test('only the owner can change settings; changing a PIN logs that person out', 
 });
 
 test('sales sync is idempotent; staff cannot void, owner can', async () => {
-  let r = await call('POST', '/api/sales', { sales: [sale('a1'), sale('a2', { no: 1002 }), { id: 'bad' }] }, staff);
+  let r = await call('POST', '/api/sales', { sales: [sale('a1'), sale('a2', { no: 2, code: '03122026-2' }), { id: 'bad' }, sale('a3', { code: 'x' })], today: '2026-12-03' }, staff);
   assert.deepEqual(r.json.ids, ['a1', 'a2']);
-  r = await call('POST', '/api/sales', { sales: [sale('a1')] }, staff);               // same bill sent twice
+  r = await call('POST', '/api/sales', { sales: [sale('a1')], today: '2026-12-03' }, staff);   // same bill sent twice
   assert.equal((await call('GET', '/api/sales?from=2026-12-03&to=2026-12-03', null, owner)).json.sales.length, 2);
   await call('POST', '/api/sales', { sales: [sale('a1', { void: true })] }, staff);
   let list = (await call('GET', '/api/sales?from=2026-12-03&to=2026-12-03', null, owner)).json.sales;
@@ -84,7 +84,9 @@ test('sales sync is idempotent; staff cannot void, owner can', async () => {
   await call('POST', '/api/sales', { sales: [sale('a1', { void: true, voidBy: 'ພອຍ' })] }, owner);
   list = (await call('GET', '/api/sales?from=2026-12-03&to=2026-12-03', null, owner)).json.sales;
   assert.equal(list.find(s => s.id === 'a1').void, true);
-  assert.equal(r.json.nextNo.no, 2000);
+  assert.deepEqual(r.json.nextNo, { day: '2026-12-03', no: 3 });                 // the day's count continues
+  r = await call('POST', '/api/sales', { sales: [], today: '2026-12-04' }, staff);
+  assert.deepEqual(r.json.nextNo, { day: '2026-12-04', no: 1 });                 // a new day starts at 1
 });
 
 test('staff cannot read old sales or download the backup', async () => {
