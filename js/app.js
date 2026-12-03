@@ -211,16 +211,19 @@
   const vatOf = (total) => Math.round(total * cfg.shop.vatRate / (1 + cfg.shop.vatRate));
   function defaults(item) {
     const o = {};
-    item.opts.forEach(g => { const G = cfg.options[g]; o[g] = G.choices[G.defaultIndex || 0].id; });
+    item.opts.forEach(g => { const G = cfg.options[g]; if (G && G.choices.length) o[g] = (G.choices[G.defaultIndex || 0] || G.choices[0]).id; });
     return o;
   }
-  // "ເຢັນ · M · ນົມໂອ໊ດ": only what differs from a plain drink is shown (sweetness when not 50%, milk when not fresh)
+  // "ເຢັນ · M · ນົມໂອ໊ດ": temperature and size always; other groups only when not the default choice
   function optSummary(line) {
     const item = itemById(line.id), parts = [];
-    if (item.opts.includes('temp')) parts.push(choice('temp', line.opts.temp).name);
-    if (item.opts.includes('size')) parts.push(choice('size', line.opts.size).short);
-    if (item.opts.includes('sweet') && line.opts.sweet !== '50') parts.push('ຫວານ ' + choice('sweet', line.opts.sweet).name);
-    if (item.opts.includes('milk') && line.opts.milk !== 'fresh') parts.push(choice('milk', line.opts.milk).name);
+    item.opts.forEach(g => {
+      const G = cfg.options[g]; if (!G || !G.choices.length) return;
+      const c = choice(g, line.opts[g]), def = G.choices[G.defaultIndex || 0] || G.choices[0];
+      if (g === 'temp') parts.push(c.name);
+      else if (g === 'size') parts.push(c.short || c.name.split(' · ')[0]);
+      else if (c.id !== def.id) parts.push(g === 'sweet' ? 'ຫວານ ' + c.name : c.name);
+    });
     if (line.shots) parts.push('+' + line.shots + ' ຊັອດ');
     if (line.note) parts.push('“' + line.note + '”');
     return parts.join(' · ');
@@ -426,6 +429,7 @@
     $('#sheet-sub').textContent = (item.desc ? item.desc + ' · ' : '') + 'ເລີ່ມ ' + kip(item.price);
     const body = $('#sheet-body'); body.innerHTML = '';
     item.opts.forEach(g => {
+      if (!cfg.options[g] || !cfg.options[g].choices.length) return;
       const grp = el('div', 'ogroup'); grp.appendChild(el('p', '', cfg.options[g].label));
       const chips = el('div', 'chips');
       cfg.options[g].choices.forEach(c => {
@@ -1285,7 +1289,7 @@
 
     /* Menu, grouped by category */
     const mn = section('menu', 'ເມນູ ແລະ ລາຄາ', 'ລາຄາເປັນກີບ ລວມ VAT ແລ້ວ. ປິດ "ມີຂາຍ" ເພື່ອເຊື່ອງເມນູທີ່ໝົດຊົ່ວຄາວ. ກົດຕົວເລືອກເພື່ອເປີດ/ປິດ.');
-    const OPT_NAMES = { temp: 'ອຸນຫະພູມ', size: 'ຂະໜາດ', sweet: 'ຄວາມຫວານ', milk: 'ນົມ' };
+    const groupIds = Object.keys(sd.options);
     const cats = sd.categories.filter(c => c.id !== 'all');
     const mhead = el('div', 'menu-row head');
     ['ຊື່ເມນູ', 'ລາຄາ', 'ໝວດ', 'ມີຂາຍ', ''].forEach(t => mhead.appendChild(el('span', '', t)));
@@ -1303,8 +1307,8 @@
           const b = button(label, 'opt-chip', () => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); flip(v); touch(); });
           b.setAttribute('aria-pressed', !!on); return b;
         };
-        Object.keys(OPT_NAMES).forEach(k => chips.appendChild(chip(OPT_NAMES[k], m.opts.includes(k), v => {
-          m.opts = Object.keys(OPT_NAMES).filter(x => x === k ? v : m.opts.includes(x));
+        groupIds.forEach(k => chips.appendChild(chip(sd.options[k].label || '—', m.opts.includes(k), v => {
+          m.opts = groupIds.filter(x => x === k ? v : m.opts.includes(x));
         })));
         chips.appendChild(chip('ເພີ່ມຊັອດ', m.shot, v => { m.shot = v; }));
         row.append(
@@ -1327,17 +1331,50 @@
     });
     box.appendChild(mn);
 
-    /* Option prices */
-    const op = section('prices', 'ລາຄາຕົວເລືອກ', 'ລາຄາທີ່ບວກເພີ່ມຈາກລາຄາເມນູ. 0 = ບໍ່ບວກເພີ່ມ.');
-    Object.values(sd.options).forEach(G => {
-      const grp = el('div', 'price-group'); grp.appendChild(el('h4', '', G.label));
-      const g = el('div', 'price-grid');
-      G.choices.forEach(c => g.appendChild(field(c.name, c.add, v => { c.add = v; }, { money: true })));
-      grp.appendChild(g); op.appendChild(grp);
+    /* Options: groups (temperature, size, milk, toppings…), their choices and extra prices */
+    const BUILT_IN = ['temp', 'size', 'sweet', 'milk'];
+    const op = section('prices', 'ຕົວເລືອກ ແລະ ລາຄາເພີ່ມ', 'ເພີ່ມ, ປ່ຽນຊື່ ຫຼື ລຶບຕົວເລືອກໄດ້. ລາຄາແມ່ນບວກເພີ່ມຈາກລາຄາເມນູ (0 = ບໍ່ບວກ). ★ = ເລືອກໄວ້ກ່ອນ.');
+    Object.entries(sd.options).forEach(([gid, G]) => {
+      const grp = el('div', 'opt-group');
+      const head = el('div', 'opt-group-head');
+      head.appendChild(input(G.label, v => { G.label = v.trim(); }, { label: 'ຊື່ກຸ່ມຕົວເລືອກ', placeholder: 'ຊື່ກຸ່ມ ເຊັ່ນ ທັອບປິ້ງ', cls: 'group-in' }));
+      if (!BUILT_IN.includes(gid)) head.appendChild(button('ລຶບກຸ່ມນີ້', 'text-btn quiet-danger', () => {
+        delete sd.options[gid]; sd.menu.forEach(m => { m.opts = m.opts.filter(x => x !== gid); }); touch(); renderSettings();
+      }));
+      grp.appendChild(head);
+      G.choices.forEach((c, i) => {
+        const row = el('div', 'opt-row');
+        const isDef = (G.defaultIndex || 0) === i;
+        const star = button('', 'def-btn', () => { G.defaultIndex = i; touch(); renderSettings(); });
+        star.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
+        star.setAttribute('aria-pressed', isDef); star.setAttribute('aria-label', 'ເລືອກໄວ້ກ່ອນ: ' + c.name); star.title = 'ເລືອກໄວ້ກ່ອນ';
+        row.append(star,
+          input(c.name, v => { c.name = v.trim(); if (gid === 'size') c.short = c.name.split(' · ')[0]; }, { label: 'ຊື່ຕົວເລືອກ', placeholder: 'ຊື່ຕົວເລືອກ' }),
+          money(c.add, v => { c.add = v; }, 'ລາຄາເພີ່ມ ' + c.name),
+          G.choices.length > 1 ? iconButton('ລຶບ ' + (c.name || 'ຕົວເລືອກ'), () => {
+            G.choices.splice(i, 1);
+            if ((G.defaultIndex || 0) >= G.choices.length || (G.defaultIndex || 0) === i) G.defaultIndex = 0;
+            else if ((G.defaultIndex || 0) > i) G.defaultIndex--;
+            touch(); renderSettings();
+          }) : el('span'));
+        grp.appendChild(row);
+      });
+      grp.appendChild(button('+ ເພີ່ມຕົວເລືອກ', 'add-btn', () => {
+        const id = 'c' + Date.now(); G.choices.push({ id, name: '', add: 0 }); touch(); renderSettings();
+        const rows = $$('#set-prices .opt-group')[Object.keys(sd.options).indexOf(gid)]; if (rows) { const ins = $$('.opt-row input.field', rows); if (ins.length) ins[ins.length - 2].focus(); }
+      }));
+      op.appendChild(grp);
     });
-    const sg = el('div', 'price-group'); sg.appendChild(el('h4', '', sd.shot.label));
-    const sgg = el('div', 'price-grid'); sgg.appendChild(field('ຕໍ່ຊັອດ', sd.shot.price, v => { sd.shot.price = v; }, { money: true }));
-    sg.appendChild(sgg); op.appendChild(sg);
+    const sg = el('div', 'opt-group');
+    const sh = el('div', 'opt-group-head'); sh.appendChild(el('h4', '', sd.shot.label + ' (ຕໍ່ຊັອດ)')); sg.appendChild(sh);
+    const sr = el('div', 'opt-row shot-row'); sr.append(el('span'), el('span', 'muted small', 'ສູງສຸດ ' + sd.shot.max + ' ຊັອດ'), money(sd.shot.price, v => { sd.shot.price = v; }, 'ລາຄາຕໍ່ຊັອດ'), el('span'));
+    sg.appendChild(sr); op.appendChild(sg);
+    op.appendChild(button('+ ເພີ່ມກຸ່ມຕົວເລືອກໃໝ່ (ເຊັ່ນ ທັອບປິ້ງ)', 'add-btn', () => {
+      const gid = 'g' + Date.now();
+      sd.options[gid] = { label: '', defaultIndex: 0, choices: [{ id: 'none', name: 'ບໍ່ໃສ່', add: 0 }, { id: 'c' + Date.now(), name: '', add: 0 }] };
+      touch(); renderSettings();
+      const groups = $$('#set-prices .opt-group'); const g = groups[Object.keys(sd.options).indexOf(gid)]; if (g) $('.group-in', g).focus();
+    }));
     box.appendChild(op);
 
     /* Backup */
@@ -1407,6 +1444,10 @@
       if (!/^\d{4}$/.test(s.pin || '')) return 'PIN ຂອງ ' + s.name + ' ຕ້ອງເປັນຕົວເລກ 4 ຕົວ';
     }
     if (!c.staff.some(s => s.role === 'owner')) return 'ຕ້ອງມີເຈົ້າຂອງຮ້ານຢ່າງໜ້ອຍ 1 ຄົນ';
+    for (const G of Object.values(c.options)) {
+      if (!G.label) return 'ກຸ່ມຕົວເລືອກທຸກກຸ່ມຕ້ອງມີຊື່';
+      if (!G.choices.length || G.choices.some(x => !x.name)) return 'ຕົວເລືອກໃນ ' + G.label + ' ຕ້ອງມີຊື່';
+    }
     for (const m of c.menu) {
       if (!m.name) return 'ເມນູທຸກລາຍການຕ້ອງມີຊື່';
       if (!(m.price > 0)) return 'ກະລຸນາໃສ່ລາຄາ ' + m.name;

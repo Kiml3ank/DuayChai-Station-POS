@@ -431,6 +431,18 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
 .price-group{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:start;padding-top:12px;border-top:1px solid var(--line)}
 .price-group h4{margin:0;padding-top:24px;font-size:13.5px;font-weight:600}
 .price-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px}
+/* options editor */
+.opt-group{display:flex;flex-direction:column;gap:6px;padding-top:14px;border-top:1px solid var(--line)}
+.opt-group-head{display:flex;align-items:center;gap:12px;margin-bottom:2px}
+.opt-group-head h4{margin:0;font-size:14px;font-weight:700}
+#settings-body .group-in{font-weight:700;max-width:280px}
+.opt-row{display:grid;grid-template-columns:36px minmax(0,1fr) 150px 36px;gap:10px;align-items:center}
+.shot-row{margin-top:-2px}
+.def-btn{width:36px;height:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#b9b6ae}
+.def-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.def-btn:hover{background:var(--sunk);color:var(--ink)}
+.def-btn[aria-pressed="true"]{color:#b07a00}
+.def-btn[aria-pressed="true"] svg{fill:#f2a600;stroke:#b07a00}
 /* save bar: shows only when something changed */
 .save-bar{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));z-index:15;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 22px;border-radius:999px;background:var(--dark);color:#fff;box-shadow:0 12px 32px rgba(0,0,0,.22);transform:translate(-50%,140%);opacity:0;pointer-events:none;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
 .save-bar.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
