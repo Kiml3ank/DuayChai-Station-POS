@@ -60,6 +60,13 @@ img{max-width:100%}
 
 /* ---------- 2. Menu + order (tablet) ---------- */
 .pos{display:grid;grid-template-columns:104px minmax(0,1fr) 340px;height:100vh;height:100dvh;overflow:hidden}
+/* iPad: Safari counts its toolbar in 100vh, so the page could scroll under the menu.
+   Pin the selling screen to the window; only the menu, categories and order list scroll. */
+@media (min-width:900px){
+  body.on-pos{position:fixed;inset:0;overflow:hidden}
+  body.on-pos .pos{height:100%}
+}
+.cards,.lines,.sidebar,.sheet-body{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .sidebar{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:14px 10px;gap:18px;overflow-y:auto}
 .side-logo{width:74px}
 .side-cats{display:flex;flex-direction:column;gap:6px;width:100%}

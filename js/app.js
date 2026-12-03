@@ -186,6 +186,7 @@
 
   function show(screen) {
     $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + screen; });
+    document.body.classList.toggle('on-pos', screen === 'pos');   // tablet: pin the selling screen, only its boxes scroll
     window.scrollTo(0, 0);
   }
 
