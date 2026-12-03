@@ -117,3 +117,26 @@ test('expenses: owner only, add, edit, list by date, delete', async () => {
   r = await call('GET', '/api/expenses?from=2026-12-01&to=2026-12-31', null, owner);
   assert.equal(r.json.expenses.length, 0);
 });
+
+test('LaoQR slips: each slip QR counts once, photo stored apart, owner can view it', async () => {
+  const photo = 'data:image/jpeg;base64,' + 'A'.repeat(200);
+  const s1 = sale('q1', { day: '2026-12-05', no: 1, code: '05122026-1', method: 'qr', slip: { qr: 'IB132TESTREF', photo } });
+  let r = await call('POST', '/api/sales', { sales: [s1], today: '2026-12-05' }, staff);
+  assert.deepEqual(r.json.ids, ['q1']);
+  assert.equal((await call('GET', '/api/slips/check?qr=IB132TESTREF', null, staff)).json.usedBy, '05122026-1');
+  assert.equal((await call('GET', '/api/slips/check?qr=OTHER', null, staff)).json.usedBy, null);
+  const list = (await call('GET', '/api/sales?from=2026-12-05&to=2026-12-05', null, owner)).json.sales;
+  assert.equal(list[0].slip.photo, undefined);                     // the photo is not in the sales list
+  assert.equal(list[0].slip.hasPhoto, true);
+  assert.equal((await call('GET', '/api/slips/q1', null, staff)).status, 403);
+  assert.equal((await call('GET', '/api/slips/q1', null, owner)).json.photo, photo);
+  // the same slip on another bill is flagged
+  const s2 = sale('q2', { day: '2026-12-05', no: 2, code: '05122026-2', method: 'qr', slip: { qr: 'IB132TESTREF' } });
+  await call('POST', '/api/sales', { sales: [s2], today: '2026-12-05' }, staff);
+  const again = (await call('GET', '/api/sales?from=2026-12-05&to=2026-12-05', null, owner)).json.sales.find(x => x.id === 'q2');
+  assert.equal(again.slip.dupOf, '05122026-1');
+  // once the first bill is voided, its slip is free again
+  await call('POST', '/api/sales', { sales: [{ ...s1, void: true, voidBy: 'ພອຍ', slip: { qr: 'IB132TESTREF' } }] }, owner);
+  assert.equal((await call('GET', '/api/slips/check?qr=IB132TESTREF', null, staff)).json.usedBy, '05122026-2');
+});
+

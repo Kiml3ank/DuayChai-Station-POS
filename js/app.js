@@ -152,7 +152,11 @@
         const batch = todo.slice(i, i + 200);
         const r = await api('POST', 'sales', { sales: batch, today: dayKey() });
         const ok = new Set(r.ids);
-        for (const s of batch) if (ok.has(s.id)) { s.synced = true; await db.put(s); cloud.pending--; }
+        for (const s of batch) if (ok.has(s.id)) {
+          s.synced = true;
+          if (s.slip && s.slip.photo) { delete s.slip.photo; s.slip.hasPhoto = true; }   // the server keeps the slip photo
+          await db.put(s); cloud.pending--;
+        }
         adoptNextNo(r.nextNo);
       }
       // the server keeps the history; the iPad only keeps the last 45 days
@@ -575,7 +579,7 @@
         b.addEventListener('click', () => { state.cash = String(v); syncCash(); });
         q.appendChild(b);
       });
-    state.cash = ''; setMethod('cash'); syncCash();
+    state.cash = ''; resetSlip(); setMethod('cash'); syncCash();
     show('checkout');
   }
   buildPad($('#cash-pad'), [...DIGITS, ['000', '000'], ['0', '0'], ['back', '⌫', 'ລຶບ']], (k) => {
@@ -591,13 +595,106 @@
     $('#change-label').textContent = enough ? 'ເງິນທອນ' : 'ຍັງຂາດ';
     ch.parentElement.classList.toggle('short', !enough && got > 0);
     ch.parentElement.classList.toggle('ok', enough && got > 0);
-    if (state.method === 'cash') $('#confirm-pay').disabled = !enough;   // confirm unlocks once enough cash
+    syncConfirm();                                                // confirm unlocks once enough cash
   }
   function setMethod(m) {
     state.method = m;
     $$('#screen-checkout .tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.method === m));
     $('#pay-cash').hidden = m !== 'cash'; $('#pay-card').hidden = m !== 'card'; $('#pay-qr').hidden = m !== 'qr';
-    $('#confirm-pay').disabled = m === 'cash' ? (+state.cash || 0) < orderTotal() : false;
+    syncConfirm();
+  }
+  const slipNeeded = () => cfg.shop.slipRequired !== false;
+  function syncConfirm() {
+    const m = state.method, b = $('#confirm-pay');
+    if (m === 'cash') b.disabled = (+state.cash || 0) < orderTotal();
+    else if (m === 'qr' && slipNeeded()) b.disabled = !(slip && (slip.status === 'ok' || slip.status === 'override'));
+    else b.disabled = false;
+  }
+
+  /* ---- LaoQR slip check: photo of the customer's transfer slip; the QR on the slip is read from the photo
+     and may be used on one bill only (BCEL One "One proof", Indochina Bank and other Lao bank slips). ---- */
+  let slip = null, slipSeq = 0;                                   // { qr, photo, status: reading|ok|noqr|dup|override, usedBy }
+  function resetSlip() { slip = null; slipSeq++; $('#slip-input').value = ''; renderSlip(); }
+  function renderSlip() {
+    $('#slip-step').hidden = !slipNeeded();
+    $('#slip-btn').hidden = !!slip; $('#slip-result').hidden = !slip;
+    if (slip) {
+      const st = $('#slip-status'), dt = $('#slip-detail'), box = $('#slip-result');
+      $('#slip-thumb').src = slip.photo || '';
+      box.className = 'slip-result ' + slip.status;
+      st.textContent = { reading: 'ກຳລັງອ່ານ QR…', ok: '✓ ສະລິບຖືກຕ້ອງ', noqr: 'ບໍ່ພົບ QR ໃນຮູບ', dup: 'ສະລິບນີ້ໃຊ້ແລ້ວ', override: 'ບັນທຶກໂດຍບໍ່ມີ QR' }[slip.status];
+      dt.textContent = slip.status === 'ok' ? slipLabel(slip.qr) + ' · ກວດຍອດໃນຮູບ = ' + kip(orderTotal())
+        : slip.status === 'noqr' ? 'ຖ່າຍໃໝ່ໃຫ້ເຫັນ QR ຊັດໆ ເຕັມກອບ'
+        : slip.status === 'dup' ? 'ໃຊ້ໃນບິນ ' + slip.usedBy + ' ແລ້ວ: ຢ່າຮັບສະລິບນີ້'
+        : slip.status === 'override' ? 'ເຈົ້າຂອງຮ້ານຈະເຫັນບິນນີ້ເພື່ອກວດ' : '';
+      $('#slip-override').hidden = slip.status !== 'noqr';
+    }
+    syncConfirm();
+  }
+  const shortRef = (qr) => qr.length > 34 ? qr.slice(0, 16) + '…' + qr.slice(-12) : qr;
+  // What the slip QR says. BCEL One "One proof" uses EMV tag-length-value: tag 33 holds BCEL, the ticket
+  // and the bill number. Indochina Bank's QR is the reference number itself (IB…).
+  function parseTLV(t) { const o = {}; let i = 0; while (i + 4 <= t.length) { const id = t.substr(i, 2), n = +t.substr(i + 2, 2); if (isNaN(n)) break; o[id] = t.substr(i + 4, n); i += 4 + n; } return o; }
+  function slipInfo(qr) {
+    if (!qr) return null;
+    try {
+      const top = parseTLV(qr), inner = top['33'] ? parseTLV(top['33']) : null;
+      if (inner && inner['00'] === 'BCEL') return { bank: 'BCEL One', ref: 'Ticket ' + (inner['03'] || '?') + (inner['04'] ? ' · ບິນ ' + inner['04'] : '') };
+    } catch (e) {}
+    if (/^IB[0-9A-Z]{10,}$/.test(qr)) return { bank: 'Indochina Bank', ref: qr };
+    return { bank: '', ref: shortRef(qr) };
+  }
+  const slipLabel = (qr) => { const i = slipInfo(qr); return i ? (i.bank ? i.bank + ' · ' : '') + i.ref : ''; };
+  $('#slip-retake').addEventListener('click', () => { resetSlip(); $('#slip-input').click(); });
+  $('#slip-override').addEventListener('click', () => { if (slip) { slip.status = 'override'; renderSlip(); } });
+  $('#slip-input').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) readSlip(f); });
+  function loadImage(file) {
+    return new Promise((res, rej) => { const url = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(url); res(im); }; im.onerror = rej; im.src = url; });
+  }
+  // try the whole photo first, then larger crops (a slip QR can be small, e.g. BCEL's "One proof" box)
+  function findQR(im) {
+    if (typeof jsQR !== 'function') return null;
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    const tryArea = (sx, sy, sw, sh, max) => {
+      const k = Math.min(1, max / Math.max(sw, sh)) || 1, w = Math.round(sw * k), h = Math.round(sh * k);
+      c.width = w; c.height = h; g.drawImage(im, sx, sy, sw, sh, 0, 0, w, h);
+      const r = jsQR(g.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'attemptBoth' });
+      return r && r.data ? r.data.trim() : null;
+    };
+    const W = im.naturalWidth, H = im.naturalHeight;
+    let found = tryArea(0, 0, W, H, 1400) || tryArea(0, 0, W, H, 2200);
+    const half = [[0, 0], [W / 2, 0], [0, H / 2], [W / 2, H / 2], [W / 4, H / 4]];
+    for (const [x, y] of half) { if (found) break; found = tryArea(x, y, W / 2, H / 2, 1400); }
+    for (let i = 0; i < 9 && !found; i++) { const x = (i % 3) * W / 4, y = Math.floor(i / 3) * H / 4; found = tryArea(x, y, W / 2, H / 2, 1000); }
+    return found;
+  }
+  async function readSlip(file) {
+    const my = ++slipSeq;
+    slip = { status: 'reading', qr: null, photo: null }; renderSlip();
+    let im; try { im = await loadImage(file); } catch (e) { slip = null; renderSlip(); toast('ເປີດຮູບບໍ່ໄດ້'); return; }
+    const c = document.createElement('canvas'), k = Math.min(1, 900 / Math.max(im.naturalWidth, im.naturalHeight));
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    const photo = c.toDataURL('image/jpeg', 0.72);
+    await new Promise(r => setTimeout(r, 30));                    // let "reading" show before the work
+    const qr = findQR(im);
+    if (my !== slipSeq) return;
+    slip = { photo, qr, status: qr ? 'ok' : 'noqr' };
+    if (qr) {
+      const usedBy = await slipUsedBy(qr);
+      if (my !== slipSeq) return;
+      if (usedBy) { slip.status = 'dup'; slip.usedBy = usedBy; }
+    }
+    renderSlip();
+  }
+  // has this slip QR been used on another bill? (this iPad first, then the server)
+  async function slipUsedBy(qr) {
+    try {
+      const local = (await db.all()).find(x => !x.void && x.slip && x.slip.qr === qr);
+      if (local) return billNo(local);
+    } catch (e) {}
+    if (cloud.on) { try { return (await api('GET', 'slips/check?qr=' + encodeURIComponent(qr))).usedBy; } catch (e) {} }
+    return null;
   }
   $$('#screen-checkout .tabs button').forEach(b => b.addEventListener('click', () => setMethod(b.dataset.method)));
   $('#co-back').addEventListener('click', () => show('pos'));      // back keeps the order
@@ -618,6 +715,7 @@
       count: orderCount(), total, vat: vatOf(total), vatRate: cfg.shop.vatRate,
       method: state.method, received: got, change: got - total, void: false, synced: false
     };
+    if (state.method === 'qr' && slip && slip.photo) sale.slip = { qr: slip.qr || null, photo: slip.photo, review: slip.status !== 'ok' };
     let saved = true;
     try { await db.put(sale); } catch (e) { saved = false; console.error(e); }
     lastSale = sale;
@@ -736,6 +834,10 @@
       const tags = el('span', 'tags');
       if (waiting.has(sale.id)) tags.appendChild(el('span', 'tag wait', 'ລໍຖ້າສົ່ງ'));
       tags.appendChild(el('span', 'tag', sale.void ? 'ຍົກເລີກ' : METHOD_NAME[sale.method]));
+      if (sale.method === 'qr' && !sale.void) {
+        const sl = sale.slip, flag = !sl ? ['warn', 'ບໍ່ມີສະລິບ'] : sl.dupOf ? ['bad', 'ສະລິບຊ້ຳ'] : sl.review || !sl.qr ? ['warn', 'ກວດສະລິບ'] : ['good', '✓ ສະລິບ'];
+        tags.appendChild(el('span', 'tag slip-tag ' + flag[0], flag[1]));
+      }
       sm.append(el('b', '', billNo(sale)), el('span', 'muted', timeStr(sale.at)), el('span', 'grow', sale.staffName + ' · ' + whereText(sale.mode, sale.ref)),
         tags, el('b', 'num', kip(sale.total)));
       d.appendChild(sm);
@@ -746,6 +848,7 @@
         r.append(left, el('span', '', kip(l.total))); body.appendChild(r);
       });
       if (sale.method === 'cash') body.appendChild(el('p', 'muted small', 'ຮັບ ' + kip(sale.received) + ' · ທອນ ' + kip(sale.change)));
+      if (sale.method === 'qr') body.appendChild(slipBlock(sale));
       if (sale.void) body.appendChild(el('p', 'small err-text', 'ຍົກເລີກໂດຍ ' + (sale.voidBy || '') + ' ' + (sale.voidAt ? timeStr(sale.voidAt) : '')));
       const act = el('div', 'sale-actions');
       const rp = el('button', 'pill-btn plain', 'ພິມໃບບິນຄືນ'); rp.type = 'button';
@@ -765,6 +868,32 @@
       body.appendChild(act);
       d.appendChild(body); box.appendChild(d);
     });
+  }
+
+  // LaoQR bills in the orders list: the slip's reference and photo (tap the photo to enlarge)
+  function slipBlock(sale) {
+    const w = el('div', 'slip-view'), sl = sale.slip;
+    if (!sl) { w.appendChild(el('p', 'muted small', 'ບໍ່ມີຮູບສະລິບ (ບິນກ່ອນມີລະບົບກວດສະລິບ)')); return w; }
+    const info = el('div', 'slip-info');
+    info.append(el('b', '', sl.dupOf ? 'ສະລິບນີ້ໃຊ້ໃນບິນ ' + sl.dupOf + ' ແລ້ວ' : sl.qr ? 'ເລກອ້າງອີງສະລິບ' : 'ບໍ່ພົບ QR: ກວດຮູບເອງ'));
+    if (sl.qr) info.appendChild(el('code', 'slip-qr', slipLabel(sl.qr)));
+    const show = (src) => {
+      const im = el('img', 'slip-photo'); im.src = src; im.alt = 'ຮູບສະລິບ'; im.tabIndex = 0;
+      const flip = () => im.classList.toggle('big');
+      im.addEventListener('click', flip); im.addEventListener('keydown', (e) => { if (e.key === 'Enter') flip(); });
+      w.prepend(im);
+    };
+    if (sl.photo) show(sl.photo);
+    else if (sl.hasPhoto && cloud.on && isOwner()) {
+      const b = el('button', 'pill-btn plain', 'ເບິ່ງຮູບສະລິບ'); b.type = 'button';
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        try { show((await api('GET', 'slips/' + encodeURIComponent(sale.id))).photo); b.remove(); }
+        catch (e) { b.disabled = false; toast(!e.status ? 'ຕ້ອງອອນລາຍເພື່ອເບິ່ງຮູບ' : 'ບໍ່ພົບຮູບ'); }
+      });
+      info.appendChild(b);
+    }
+    w.appendChild(info); return w;
   }
 
   /* ---- Owner dashboard: headline sales, change vs previous period, charts; print + CSV ---- */
@@ -1263,6 +1392,7 @@
     lines.append(
       line('ຂະໜາດເຈ້ຍ', 'ຕາມເຄື່ອງພິມໃບບິນຂອງຮ້ານ', segmented('ຂະໜາດເຈ້ຍ', sd.shop.paper, [[58, '58 mm'], [80, '80 mm'], [210, 'A4']], v => { sd.shop.paper = +v; })),
       line('ລັອກໜ້າຈໍ', 'ຖາມ PIN ອີກເມື່ອອອກໄປແອັບອື່ນ ຫຼື ປິດໜ້າຈໍ iPad', segmented('ລັອກໜ້າຈໍ', sd.shop.lockAfter == null ? 60 : sd.shop.lockAfter, [[0, 'ທັນທີ'], [60, '1 ນາທີ'], [300, '5 ນາທີ']], v => { sd.shop.lockAfter = +v; })),
+      line('ກວດສະລິບ LaoQR', 'ຕ້ອງຖ່າຍຮູບສະລິບຂອງລູກຄ້າກ່ອນຢືນຢັນ; ສະລິບດຽວໃຊ້ໄດ້ບິນດຽວ', toggle('ກວດສະລິບ LaoQR', sd.shop.slipRequired !== false, v => { sd.shop.slipRequired = v; }, { hideLabel: true })),
       line('ພິມອັດຕະໂນມັດ', 'ພິມໃບບິນທັນທີຫຼັງຢືນຢັນການຊຳລະ', toggle('ພິມອັດຕະໂນມັດ', sd.shop.autoPrint, v => { sd.shop.autoPrint = v; }, { hideLabel: true })),
       line('ທົດລອງພິມ', 'ພິມໃບບິນຕົວຢ່າງດ້ວຍຂໍ້ມູນຂ້າງເທິງ', button('ພິມໃບບິນທົດລອງ', 'pill-btn plain', () => {
         const keep = cfg; cfg = sd;

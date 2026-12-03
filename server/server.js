@@ -40,7 +40,19 @@ db.exec(`
     id TEXT PRIMARY KEY, day TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
     amount INTEGER NOT NULL, by_name TEXT, created INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS expenses_day ON expenses(day);
+  CREATE TABLE IF NOT EXISTS slips (
+    sale_id TEXT PRIMARY KEY, qr TEXT, photo TEXT, created INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS slips_qr ON slips(qr);
 `);
+// LaoQR slip check: the QR printed on a bank slip (BCEL One, Indochina Bank…) is unique per transfer.
+// A slip already attached to another (not voided) bill is reported as used.
+function slipUsedBy(qr, exceptSaleId) {
+  if (!qr) return null;
+  const r = db.prepare(`SELECT s.data FROM slips p JOIN sales s ON s.id = p.sale_id
+    WHERE p.qr = ? AND p.sale_id != ? AND s.void = 0 ORDER BY s.at LIMIT 1`).get(qr, exceptSaleId || '');
+  if (!r) return null;
+  const d = JSON.parse(r.data); return d.code || ('#' + d.no);
+}
 const getKV = (k, d) => { const r = db.prepare('SELECT v FROM kv WHERE k = ?').get(k); return r ? JSON.parse(r.v) : d; };
 const setKV = (k, v) => db.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, JSON.stringify(v));
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -109,6 +121,11 @@ function cleanSale(s) {
   if (typeof s.id !== 'string' || s.id.length > 120 || !DAY.test(s.day) || !isInt(s.at) || !isInt(s.no) || !isInt(s.total)) return null;
   if (!['cash', 'card', 'qr'].includes(s.method) || !Array.isArray(s.lines) || s.lines.length > 200) return null;
   if (s.code != null && (typeof s.code !== 'string' || !/^\d{8}-\d{1,6}$/.test(s.code))) return null;
+  if (s.slip != null) {
+    if (typeof s.slip !== 'object') return null;
+    if (s.slip.qr != null && (typeof s.slip.qr !== 'string' || s.slip.qr.length > 600)) return null;
+    if (s.slip.photo != null && (typeof s.slip.photo !== 'string' || !s.slip.photo.startsWith('data:image/') || s.slip.photo.length > 1.5e6)) return null;
+  }
   const copy = { ...s }; delete copy.synced;
   return copy;
 }
@@ -213,6 +230,12 @@ async function api(req, res, url, send) {
         const s = cleanSale(raw);
         if (!s) continue;
         const old = db.prepare('SELECT void, data FROM sales WHERE id = ?').get(s.id);
+        if (!old && s.slip) {                                          // keep the photo out of the sales list
+          const photo = s.slip.photo || null; delete s.slip.photo;
+          if (photo) s.slip.hasPhoto = true;
+          const used = slipUsedBy(s.slip.qr, s.id); if (used) s.slip.dupOf = used;
+          db.prepare('INSERT OR REPLACE INTO slips (sale_id, qr, photo, created) VALUES (?, ?, ?, ?)').run(s.id, s.slip.qr || null, photo, Date.now());
+        }
         if (!old) {
           db.prepare(`INSERT INTO sales (id, day, at, no, staff_id, total, method, void, data, received_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(s.id, s.day, s.at, s.no, s.staff || null, s.total, s.method,
@@ -237,6 +260,18 @@ async function api(req, res, url, send) {
     }
     const rows = db.prepare('SELECT data FROM sales WHERE day BETWEEN ? AND ? ORDER BY at').all(from, to);
     return send(200, { sales: rows.map(r => JSON.parse(r.data)) });
+  }
+
+  if (route === 'GET /api/slips/check') {
+    if (!need()) return;
+    return send(200, { usedBy: slipUsedBy(String(url.searchParams.get('qr') || '').slice(0, 600)) });
+  }
+
+  const slipPhoto = /^GET \/api\/slips\/([\w-]{1,120})$/.exec(route);
+  if (slipPhoto) {
+    if (!need('owner')) return;
+    const r = db.prepare('SELECT qr, photo FROM slips WHERE sale_id = ?').get(slipPhoto[1]);
+    return r ? send(200, r) : send(404, { error: 'no slip' });
   }
 
   if (route === 'GET /api/images') {

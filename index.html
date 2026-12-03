@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Noto+Sans+Lao:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=29">
+<link rel="stylesheet" href="css/app.css?v=30">
 </head>
 <body>
 
@@ -125,11 +125,37 @@
         <p class="h-lao">ແຕະ, ສຽບ ຫຼື ຮູດບັດ</p>
         <p class="muted small" id="card-text"></p>
       </div>
-      <div class="pay-panel center" id="pay-qr" hidden>
-        <div class="qr" id="qr"><img id="qr-img" alt="LaoQR ຂອງຮ້ານ" hidden></div>
-        <p class="h-lao" id="qr-amount"></p>
-        <p class="muted small">ໃຫ້ລູກຄ້າສະແກນ ແລະ ໃສ່ຍອດເງິນ, ແລ້ວກົດຢືນຢັນເມື່ອເຫັນສະລິບໂອນເງິນ.</p>
-        <p class="demo-note" id="qr-missing" hidden>ຍັງບໍ່ໄດ້ໃສ່ QR ຂອງຮ້ານ: ເຈົ້າຂອງຮ້ານ ໄປທີ່ ຈັດການ → ຕັ້ງຄ່າ → LaoQR</p>
+      <div class="pay-panel qr-flow" id="pay-qr" hidden>
+        <div class="qr-step">
+          <span class="step-no">1</span>
+          <div class="qr" id="qr"><img id="qr-img" alt="LaoQR ຂອງຮ້ານ" hidden></div>
+          <div class="step-text">
+            <b id="qr-amount"></b>
+            <span class="muted small">ໃຫ້ລູກຄ້າສະແກນ QR ແລະ ໃສ່ຍອດເງິນນີ້</span>
+            <span class="demo-note" id="qr-missing" hidden>ຍັງບໍ່ໄດ້ໃສ່ QR ຂອງຮ້ານ: ຈັດການ → ຕັ້ງຄ່າ → LaoQR</span>
+          </div>
+        </div>
+        <div class="qr-step" id="slip-step">
+          <span class="step-no">2</span>
+          <div class="slip-box">
+            <label class="slip-btn" id="slip-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              <span><b>ຖ່າຍຮູບສະລິບຂອງລູກຄ້າ</b><small>ລະບົບອ່ານ QR ໃນສະລິບໃຫ້ເອງ</small></span>
+              <input type="file" accept="image/*" capture="environment" id="slip-input">
+            </label>
+            <div class="slip-result" id="slip-result" hidden>
+              <img id="slip-thumb" alt="ຮູບສະລິບ">
+              <div class="slip-info">
+                <b id="slip-status"></b>
+                <small id="slip-detail"></small>
+                <div class="slip-acts">
+                  <button type="button" class="text-btn" id="slip-retake">ຖ່າຍໃໝ່</button>
+                  <button type="button" class="text-btn" id="slip-override" hidden>ບັນທຶກໂດຍບໍ່ມີ QR (ໃຫ້ເຈົ້າຂອງກວດ)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
       <button type="button" class="primary" id="confirm-pay" disabled>ຢືນຢັນການຊຳລະ</button>
     </div>
@@ -229,7 +255,8 @@
 <div id="print-area" aria-hidden="true"></div>
 <div class="chart-tip" id="chart-tip" role="tooltip" hidden></div>
 
-<script src="js/data.js?v=4"></script>
-<script src="js/app.js?v=25"></script>
+<script src="js/vendor/jsQR.js?v=1"></script>
+<script src="js/data.js?v=5"></script>
+<script src="js/app.js?v=26"></script>
 </body>
 </html>
