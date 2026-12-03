@@ -84,6 +84,8 @@
     method: 'cash', cash: ''
   };
   const itemById = (id) => cfg.menu.find(m => m.id === id);
+  // a drink's picture: the owner's own photo first, otherwise the default photo that ships with the app
+  const photoOf = (id) => store.get('img:' + id, null) || (typeof MENU_PHOTOS !== 'undefined' && MENU_PHOTOS[id]) || null;
   const staffById = (id) => cfg.staff.find(s => s.id === id);
   const me = () => staffById(state.staff);
   const isOwner = () => (me() || {}).role === 'owner';
@@ -395,7 +397,7 @@
       // no photo yet: the drink's first letter; the owner sets photos in Manage → Menu
       const initial = (item.name.replace(/^[ເແໂໄໃ]/, '').charAt(0) || '?');
       drop.innerHTML = '<span class="ph" aria-hidden="true">' + esc(initial) + '</span>';
-      const img = store.get('img:' + item.id, null);
+      const img = photoOf(item.id);
       if (img) { drop.style.backgroundImage = `url(${img})`; drop.classList.add('has-img'); }
 
       const body = el('div', 'dbody');
@@ -784,7 +786,7 @@
   const PAGES = {
     report:   { title: 'ພາບລວມ', sub: 'ຍອດຂາຍ, ລາຍຈ່າຍ ແລະ ກຳໄລ' },
     orders:   { title: 'ອໍເດີ', sub: 'ບິນທັງໝົດຂອງມື້ທີ່ເລືອກ: ພິມຄືນ ຫຼື ຍົກເລີກ' },
-    menu:     { title: 'ເມນູ ແລະ ລາຄາ', sub: 'ເຄື່ອງດື່ມ, ລາຄາ ແລະ ຕົວເລືອກເພີ່ມ', panel: 'settings', sections: ['menu', 'prices'] },
+    menu:     { title: 'ເມນູ ແລະ ລາຄາ', sub: 'ໝວດ, ເຄື່ອງດື່ມ, ລາຄາ ແລະ ຕົວເລືອກເພີ່ມ', panel: 'settings', sections: ['cats', 'menu', 'prices'] },
     staff:    { title: 'ພະນັກງານ', sub: 'ຊື່, PIN ແລະ ສິດ', panel: 'settings', sections: ['staff'] },
     expenses: { title: 'ລາຍຈ່າຍ', sub: 'ບັນທຶກຕົ້ນທຶນ ເພື່ອຄິດໄລ່ກຳໄລ' },
     settings: { title: 'ຕັ້ງຄ່າ', sub: 'ຂໍ້ມູນຮ້ານ, ໃບບິນ, LaoQR ແລະ ສຳຮອງຂໍ້ມູນ', panel: 'settings', sections: ['shop', 'qr', 'backup'] }
@@ -1444,6 +1446,25 @@
     if (cloud.on) st.appendChild(el('p', 'set-note', 'ປ່ອຍຊ່ອງ PIN ວ່າງ = ໃຊ້ PIN ເດີມ. ຄົນທີ່ຖືກປ່ຽນ PIN ຈະຖືກອອກຈາກລະບົບ.'));
     box.appendChild(st);
 
+    /* Categories: rename, add, delete when empty */
+    const cs = section('cats', 'ໝວດເມນູ', 'ຊື່ໝວດທີ່ສະແດງຢູ່ແຖບຊ້າຍຂອງໜ້າຂາຍ. ລຶບໄດ້ເມື່ອບໍ່ມີເມນູໃນໝວດ.');
+    const cg = el('div', 'cat-edit');
+    sd.categories.forEach((c, i) => {
+      const row = el('div', 'cat-row');
+      const ic = el('span', 'cat-ic'); ic.innerHTML = catIcon(c.id);
+      const used = sd.menu.filter(m => m.cat === c.id).length;
+      row.append(ic,
+        input(c.name, v => { c.name = v.trim(); }, { label: 'ຊື່ໝວດ', placeholder: 'ຊື່ໝວດ' }),
+        el('span', 'muted small', c.id === 'all' ? 'ສະແດງທຸກເມນູ' : used + ' ລາຍການ'),
+        c.id === 'all' || used ? el('span') : iconButton('ລຶບໝວດ ' + c.name, () => { sd.categories.splice(i, 1); touch(); renderSettings(); }));
+      cg.appendChild(row);
+    });
+    cs.append(cg, button('+ ເພີ່ມໝວດ', 'add-btn', () => {
+      const id = 'k' + Date.now(); sd.categories.push({ id, name: '' }); touch(); renderSettings();
+      const ins = $$('#set-cats .cat-row input.field'); if (ins.length) ins[ins.length - 1].focus();
+    }));
+    box.appendChild(cs);
+
     /* Menu, grouped by category */
     const mn = section('menu', 'ເມນູ ແລະ ລາຄາ', 'ລາຄາເປັນກີບ ລວມ VAT ແລ້ວ. ປິດ "ມີຂາຍ" ເພື່ອເຊື່ອງເມນູທີ່ໝົດຊົ່ວຄາວ. ກົດຕົວເລືອກເພື່ອເປີດ/ປິດ.');
     const groupIds = Object.keys(sd.options);
@@ -1470,7 +1491,7 @@
         chips.appendChild(chip('ເພີ່ມຊັອດ', m.shot, v => { m.shot = v; }));
         // photo: tap to choose (or drop a file); saved straight away for this drink
         const ph = el('label', 'photo-btn'); ph.title = 'ເລືອກຮູບ ' + (m.name || '');
-        const pimg = store.get('img:' + m.id, null);
+        const pimg = photoOf(m.id);
         if (pimg) ph.style.backgroundImage = 'url(' + pimg + ')'; else ph.appendChild(document.createTextNode((m.name || '?').replace(/^[ເແໂໄໃ]/, '').charAt(0)));
         const pin = el('input'); pin.type = 'file'; pin.accept = 'image/*'; pin.setAttribute('aria-label', 'ເລືອກຮູບ ' + (m.name || 'ເມນູ'));
         const done = () => { const u = store.get('img:' + m.id, null); if (u) { ph.style.backgroundImage = 'url(' + u + ')'; if (ph.firstChild && ph.firstChild.nodeType === 3) ph.firstChild.remove(); } };
@@ -1611,6 +1632,7 @@
       if (!/^\d{4}$/.test(s.pin || '')) return 'PIN ຂອງ ' + s.name + ' ຕ້ອງເປັນຕົວເລກ 4 ຕົວ';
     }
     if (!c.staff.some(s => s.role === 'owner')) return 'ຕ້ອງມີເຈົ້າຂອງຮ້ານຢ່າງໜ້ອຍ 1 ຄົນ';
+    if (c.categories.some(k => !k.name)) return 'ໝວດທຸກໝວດຕ້ອງມີຊື່';
     for (const G of Object.values(c.options)) {
       if (!G.label) return 'ກຸ່ມຕົວເລືອກທຸກກຸ່ມຕ້ອງມີຊື່';
       if (!G.choices.length || G.choices.some(x => !x.name)) return 'ຕົວເລືອກໃນ ' + G.label + ' ຕ້ອງມີຊື່';

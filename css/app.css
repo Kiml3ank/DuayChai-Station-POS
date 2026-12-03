@@ -488,6 +488,11 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
 .price-group{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:start;padding-top:12px;border-top:1px solid var(--line)}
 .price-group h4{margin:0;padding-top:24px;font-size:13.5px;font-weight:600}
 .price-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px}
+/* categories editor */
+.cat-edit{display:flex;flex-direction:column}
+.cat-row{display:grid;grid-template-columns:28px minmax(0,320px) 1fr 36px;gap:12px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.cat-row:first-child{border-top:0}
+.cat-row .cat-ic svg{width:22px;height:22px;fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block}
 /* options editor */
 .opt-group{display:flex;flex-direction:column;gap:6px;padding-top:14px;border-top:1px solid var(--line)}
 .opt-group-head{display:flex;align-items:center;gap:12px;margin-bottom:2px}
