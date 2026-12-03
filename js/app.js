@@ -320,12 +320,22 @@
   }
   $('#logout').addEventListener('click', logout);
 
+  // category icons: one line style, same stroke as the owner sidebar; new categories get the cup
+  const CUP = '<path d="M5 9h12v4a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M4 21h15"/>';
+  const CAT_ICONS = {
+    all: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+    espresso: CUP + '<path d="M9.5 2.5c-.8.8.8 1.7 0 2.5M12.5 2.5c-.8.8.8 1.7 0 2.5"/>',
+    slowbar: '<path d="M4 3.5h16l-5.5 7h-5z"/><path d="M12 10.5v2.5"/><path d="M7.5 15h9l-1 6h-7z"/>',
+    tea: '<path d="M4 11h13v2.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6z"/><path d="M17 12h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M10 3.5c3.2 0 4.5 2 4.5 4.5-3.2 0-4.5-2-4.5-4.5z"/>',
+    special: '<path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>'
+  };
+  const catIcon = (id) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + (CAT_ICONS[id] || CUP) + '</svg>';
   function renderCats() {
     [$('#side-cats'), $('#chip-cats')].forEach((box, isChip) => {
       box.innerHTML = '';
       cfg.categories.forEach(c => {
         const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', c.id === state.category);
-        if (!isChip) b.appendChild(el('i'));
+        if (!isChip) { const ic = el('span', 'cat-ic'); ic.innerHTML = catIcon(c.id); b.appendChild(ic); }
         b.appendChild(el('span', '', c.name));
         b.addEventListener('click', () => { state.category = c.id; renderCats(); renderCards(); });
         box.appendChild(b);

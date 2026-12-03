@@ -71,9 +71,11 @@ img{max-width:100%}
 .side-logo{width:74px}
 .side-cats{display:flex;flex-direction:column;gap:6px;width:100%}
 .side-cats button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px;border-radius:var(--r-sm);font-size:12px;line-height:1.25;text-align:center}
-.side-cats button i{width:16px;height:16px;border-radius:50%;background:var(--chip)}
+.side-cats .cat-ic{display:flex}
+.side-cats .cat-ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.side-cats button{color:var(--muted);transition:background .15s,color .15s}
+.side-cats button:hover{color:var(--ink)}
 .side-cats button[aria-pressed="true"]{background:var(--dark);color:#fff}
-.side-cats button[aria-pressed="true"] i{background:#fff}
 
 .menu-col{display:flex;flex-direction:column;min-width:0;overflow:hidden}
 .menu-head{display:flex;align-items:center;gap:14px;padding:16px 18px 12px}
