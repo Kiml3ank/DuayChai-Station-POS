@@ -106,6 +106,9 @@ img{max-width:100%}
 .drop{position:relative;flex:none;aspect-ratio:4/3;margin:0;border-radius:0;background:var(--sunk) center/cover no-repeat;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .drop .ph{font-size:44px;font-weight:600;line-height:1;color:#c9c6be;user-select:none}
 .drop.has-img .ph{display:none}
+.drop.has-art{background:none}
+.drop .art,.photo-btn .art{position:absolute;inset:0;width:100%;height:100%;display:block}
+.photo-btn .cam{z-index:1}
 .drop .browse{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;background:rgba(251,251,249,.92);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12);opacity:.85;transition:opacity .15s}
 .drop .browse:hover{opacity:1}
 .drop .browse svg{width:17px;height:17px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linejoin:round}

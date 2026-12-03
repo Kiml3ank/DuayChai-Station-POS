@@ -85,7 +85,10 @@
   };
   const itemById = (id) => cfg.menu.find(m => m.id === id);
   // a drink's picture: the owner's own photo first, otherwise the default photo that ships with the app
-  const photoOf = (id) => store.get('img:' + id, null) || (typeof MENU_PHOTOS !== 'undefined' && MENU_PHOTOS[id]) || null;
+  // (the owner chooses drawn artwork or stock photos for drinks without their own photo)
+  const photoOf = (id) => store.get('img:' + id, null) ||
+    (cfg.shop.menuLook === 'photo' && typeof MENU_PHOTOS !== 'undefined' && MENU_PHOTOS[id]) || null;
+  const artOf = (item) => typeof drinkArt === 'function' ? drinkArt(item) : '';
   const staffById = (id) => cfg.staff.find(s => s.id === id);
   const me = () => staffById(state.staff);
   const isOwner = () => (me() || {}).role === 'owner';
@@ -401,6 +404,7 @@
       drop.innerHTML = '<span class="ph" aria-hidden="true">' + esc(initial) + '</span>';
       const img = photoOf(item.id);
       if (img) { drop.style.backgroundImage = `url(${img})`; drop.classList.add('has-img'); }
+      else { const art = artOf(item); if (art) { drop.innerHTML = art; drop.classList.add('has-art'); } }
 
       const body = el('div', 'dbody');
       body.append(el('b', '', item.name), el('span', 'desc', item.desc), el('span', 'price', kip(item.price)));
@@ -1396,6 +1400,7 @@
     const lines = el('div', 'set-lines');
     lines.append(
       line('ຂະໜາດເຈ້ຍ', 'ຕາມເຄື່ອງພິມໃບບິນຂອງຮ້ານ', segmented('ຂະໜາດເຈ້ຍ', sd.shop.paper, [[58, '58 mm'], [80, '80 mm'], [210, 'A4']], v => { sd.shop.paper = +v; })),
+      line('ຮູບເມນູ', 'ເມນູທີ່ບໍ່ມີຮູບຂອງຮ້ານເອງ ໃຊ້ພາບວາດ ຫຼື ຮູບຖ່າຍຕົວຢ່າງ', segmented('ຮູບເມນູ', sd.shop.menuLook || 'art', [['art', 'ພາບວາດ'], ['photo', 'ຮູບຖ່າຍ']], v => { sd.shop.menuLook = v; })),
       line('ລັອກໜ້າຈໍ', 'ຖາມ PIN ອີກເມື່ອອອກໄປແອັບອື່ນ ຫຼື ປິດໜ້າຈໍ iPad', segmented('ລັອກໜ້າຈໍ', sd.shop.lockAfter == null ? 60 : sd.shop.lockAfter, [[0, 'ທັນທີ'], [60, '1 ນາທີ'], [300, '5 ນາທີ']], v => { sd.shop.lockAfter = +v; })),
       line('ກວດສະລິບ LaoQR', 'ຕ້ອງຖ່າຍຮູບສະລິບຂອງລູກຄ້າກ່ອນຢືນຢັນ; ສະລິບດຽວໃຊ້ໄດ້ບິນດຽວ', toggle('ກວດສະລິບ LaoQR', sd.shop.slipRequired !== false, v => { sd.shop.slipRequired = v; }, { hideLabel: true })),
       line('ພິມອັດຕະໂນມັດ', 'ພິມໃບບິນທັນທີຫຼັງຢືນຢັນການຊຳລະ', toggle('ພິມອັດຕະໂນມັດ', sd.shop.autoPrint, v => { sd.shop.autoPrint = v; }, { hideLabel: true })),
@@ -1494,7 +1499,8 @@
         // photo: tap to choose (or drop a file); saved straight away for this drink
         const ph = el('label', 'photo-btn'); ph.title = 'ເລືອກຮູບ ' + (m.name || '');
         const pimg = photoOf(m.id);
-        if (pimg) ph.style.backgroundImage = 'url(' + pimg + ')'; else ph.appendChild(document.createTextNode((m.name || '?').replace(/^[ເແໂໄໃ]/, '').charAt(0)));
+        if (pimg) ph.style.backgroundImage = 'url(' + pimg + ')';
+        else { const art = artOf(m); if (art) ph.insertAdjacentHTML('beforeend', art); else ph.appendChild(document.createTextNode((m.name || '?').replace(/^[ເແໂໄໃ]/, '').charAt(0))); }
         const pin = el('input'); pin.type = 'file'; pin.accept = 'image/*'; pin.setAttribute('aria-label', 'ເລືອກຮູບ ' + (m.name || 'ເມນູ'));
         const done = () => { const u = store.get('img:' + m.id, null); if (u) { ph.style.backgroundImage = 'url(' + u + ')'; if (ph.firstChild && ph.firstChild.nodeType === 3) ph.firstChild.remove(); } };
         pin.addEventListener('change', () => { if (pin.files[0]) saveImage(m, pin.files[0], done); });
