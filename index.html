@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Noto+Sans+Lao:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=22">
+<link rel="stylesheet" href="css/app.css?v=23">
 </head>
 <body>
 
@@ -76,7 +76,7 @@
         <p class="muted small" id="order-sub"></p>
       </div>
       <button type="button" class="text-btn" id="clear-order">ລ້າງ</button>
-      <button type="button" class="icon-btn close-sheet" id="close-order" aria-label="ປິດ">✕</button>
+      <button type="button" class="icon-btn close-sheet" id="close-order" aria-label="ປິດ"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
     </div>
     <div class="segment" role="radiogroup" aria-label="ປະເພດອໍເດີ">
       <button type="button" data-mode="dine" aria-pressed="true">ກິນຢູ່ຮ້ານ</button>
@@ -98,7 +98,7 @@
 <!-- ============ 5–6. CHECKOUT ============ -->
 <section class="screen checkout" id="screen-checkout" hidden>
   <header class="co-head">
-    <button type="button" class="icon-btn" id="co-back" aria-label="ກັບຄືນ">‹</button>
+    <button type="button" class="icon-btn" id="co-back" aria-label="ກັບຄືນ"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
     <div><h1 class="h-lao">ຊຳລະເງິນ</h1><p class="muted small" id="co-sub"></p></div>
   </header>
   <div class="co-body">
@@ -215,11 +215,11 @@
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
   <div class="sheet-head">
     <div><h2 class="h-lao" id="sheet-title"></h2><p class="muted small" id="sheet-sub"></p></div>
-    <button type="button" class="icon-btn" id="sheet-close" aria-label="ປິດ">✕</button>
+    <button type="button" class="icon-btn" id="sheet-close" aria-label="ປິດ"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
   </div>
   <div class="sheet-body" id="sheet-body"></div>
   <div class="sheet-foot">
-    <div class="stepper"><button type="button" id="qty-minus" aria-label="ຫຼຸດ">−</button><span id="qty">1</span><button type="button" id="qty-plus" aria-label="ເພີ່ມ">+</button></div>
+    <div class="stepper"><button type="button" id="qty-minus" aria-label="ຫຼຸດ"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><span id="qty">1</span><button type="button" id="qty-plus" aria-label="ເພີ່ມ"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></div>
     <button type="button" class="primary" id="sheet-add"></button>
   </div>
 </div>
@@ -229,6 +229,6 @@
 <div class="chart-tip" id="chart-tip" role="tooltip" hidden></div>
 
 <script src="js/data.js?v=2"></script>
-<script src="js/app.js?v=19"></script>
+<script src="js/app.js?v=20"></script>
 </body>
 </html>

@@ -14,6 +14,13 @@
     get(k, d) { try { const v = localStorage.getItem('dcs:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('dcs:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   };
+  // drawn icons for controls (typed glyphs like − ✕ ⌫ fall back to another font)
+  const ICON = {
+    minus: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>',
+    plus: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>',
+    del: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h10a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H9l-6-7z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/></svg>'
+  };
+  const iconBtn = (cls, icon, label) => { const b = el('button', cls); b.type = 'button'; b.innerHTML = ICON[icon]; b.setAttribute('aria-label', label); return b; };
   const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); };
   const pad2 = (n) => String(n).padStart(2, '0');
   const dayKey = (d = new Date()) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
@@ -294,7 +301,8 @@
   }
   function buildPad(box, keys, onKey) {
     keys.forEach(([k, label, aria]) => {
-      const b = el('button', '', label); b.type = 'button'; if (aria) b.setAttribute('aria-label', aria);
+      const b = el('button', '', label === '⌫' ? null : label); b.type = 'button'; if (aria) b.setAttribute('aria-label', aria);
+      if (label === '⌫') b.innerHTML = ICON.del;
       b.addEventListener('click', () => onKey(k)); box.appendChild(b);
     });
   }
@@ -433,8 +441,7 @@
       const lbl = el('div'); lbl.append(el('p', '', cfg.shot.label)); lbl.appendChild(el('span', 'muted small', '+' + kip(cfg.shot.price) + ' ຕໍ່ຊັອດ'));
       lbl.firstChild.style.margin = '0';
       const st = el('div', 'stepper');
-      const minus = el('button', '', '−'), num = el('span', '', '0'), plus = el('button', '', '+');
-      minus.type = plus.type = 'button'; minus.setAttribute('aria-label', 'ຫຼຸດຊັອດ'); plus.setAttribute('aria-label', 'ເພີ່ມຊັອດ');
+      const minus = iconBtn('', 'minus', 'ຫຼຸດຊັອດ'), num = el('span', '', '0'), plus = iconBtn('', 'plus', 'ເພີ່ມຊັອດ');
       num.id = 'shots';
       minus.addEventListener('click', () => { draft.shots = Math.max(0, draft.shots - 1); syncSheet(); });
       plus.addEventListener('click', () => { draft.shots = Math.min(cfg.shot.max, draft.shots + 1); syncSheet(); });
@@ -499,9 +506,8 @@
       const head = el('div', 'row'); head.append(el('b', '', item.name), el('span', '', kip(lineTotal(l))));
       const opts = el('div', 'opts', optSummary(l));
       const ctl = el('div', 'ctl');
-      const minus = el('button', 'round', '−'), qty = el('span', '', l.qty), plus = el('button', 'round', '+'), rm = el('button', 'rm', 'ລຶບ');
-      [minus, plus, rm].forEach(b => { b.type = 'button'; });
-      minus.setAttribute('aria-label', 'ຫຼຸດ'); plus.setAttribute('aria-label', 'ເພີ່ມ');
+      const minus = iconBtn('round', 'minus', 'ຫຼຸດ ' + item.name), qty = el('span', '', l.qty), plus = iconBtn('round', 'plus', 'ເພີ່ມ ' + item.name), rm = el('button', 'rm', 'ລຶບ');
+      rm.type = 'button';
       minus.addEventListener('click', (e) => { e.stopPropagation(); if (l.qty > 1) l.qty--; else state.lines.splice(state.lines.indexOf(l), 1); renderOrder(); renderCards(); });
       plus.addEventListener('click', (e) => { e.stopPropagation(); l.qty = Math.min(99, l.qty + 1); renderOrder(); renderCards(); });
       rm.addEventListener('click', (e) => { e.stopPropagation(); state.lines.splice(state.lines.indexOf(l), 1); renderOrder(); renderCards(); });
