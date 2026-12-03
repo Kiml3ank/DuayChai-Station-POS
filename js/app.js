@@ -39,13 +39,17 @@
   const db = (() => {
     let opening = null;
     const open = () => opening || (opening = new Promise((res, rej) => {
-      const r = indexedDB.open('duaychai-pos', 1);
-      r.onupgradeneeded = () => { const s = r.result.createObjectStore('sales', { keyPath: 'id' }); s.createIndex('day', 'day'); };
+      const r = indexedDB.open('duaychai-pos', 2);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        if (!d.objectStoreNames.contains('sales')) d.createObjectStore('sales', { keyPath: 'id' }).createIndex('day', 'day');
+        if (!d.objectStoreNames.contains('expenses')) d.createObjectStore('expenses', { keyPath: 'id' }).createIndex('day', 'day');
+      };
       r.onsuccess = () => res(r.result);
       r.onerror = () => { opening = null; rej(r.error); };
     }));
-    const run = (mode, fn) => open().then(d => new Promise((res, rej) => {
-      const t = d.transaction('sales', mode), req = fn(t.objectStore('sales'));
+    const run = (mode, fn, store = 'sales') => open().then(d => new Promise((res, rej) => {
+      const t = d.transaction(store, mode), req = fn(t.objectStore(store));
       t.oncomplete = () => res(req && req.result);
       t.onerror = t.onabort = () => rej(t.error);
     }));
@@ -54,7 +58,10 @@
       byDay: (day) => run('readonly', s => s.index('day').getAll(day)),
       range: (a, b) => run('readonly', s => s.index('day').getAll(IDBKeyRange.bound(a, b))),
       all: () => run('readonly', s => s.getAll()),
-      del: (id) => run('readwrite', s => s.delete(id))
+      del: (id) => run('readwrite', s => s.delete(id)),
+      expPut: (e) => run('readwrite', s => s.put(e), 'expenses'),
+      expRange: (a, b) => run('readonly', s => s.index('day').getAll(IDBKeyRange.bound(a, b)), 'expenses'),
+      expDel: (id) => run('readwrite', s => s.delete(id), 'expenses')
     };
   })();
   // ask the browser to keep our data (an installed home-screen app is kept anyway)
@@ -622,31 +629,39 @@
   const printReceipt = (sale, copy) => printHTML(receiptHTML(sale, copy));
 
   /* ================= MANAGE SCREEN ================= */
-  let adminTab = 'orders', sd = null, sdQR = null, dirty = false, leaveArmed = false;
+  let adminTab = 'report', sd = null, sdQR = null, dirty = false, leaveArmed = false;
   $('#manage').addEventListener('click', openAdmin);
+  // owner area: one sidebar, one page at a time. Menu, Staff and Settings share one unsaved draft and save bar.
+  const PAGES = {
+    report:   { title: 'ພາບລວມ', sub: 'ຍອດຂາຍ, ລາຍຈ່າຍ ແລະ ກຳໄລ' },
+    orders:   { title: 'ອໍເດີ', sub: 'ບິນທັງໝົດຂອງມື້ທີ່ເລືອກ: ພິມຄືນ ຫຼື ຍົກເລີກ' },
+    menu:     { title: 'ເມນູ ແລະ ລາຄາ', sub: 'ເຄື່ອງດື່ມ, ລາຄາ ແລະ ຕົວເລືອກເພີ່ມ', panel: 'settings', sections: ['menu', 'prices'] },
+    staff:    { title: 'ພະນັກງານ', sub: 'ຊື່, PIN ແລະ ສິດ', panel: 'settings', sections: ['staff'] },
+    expenses: { title: 'ລາຍຈ່າຍ', sub: 'ບັນທຶກຕົ້ນທຶນ ເພື່ອຄິດໄລ່ກຳໄລ' },
+    settings: { title: 'ຕັ້ງຄ່າ', sub: 'ຂໍ້ມູນຮ້ານ, ໃບບິນ, LaoQR ແລະ ສຳຮອງຂໍ້ມູນ', panel: 'settings', sections: ['shop', 'qr', 'backup'] }
+  };
   function openAdmin() {
     if (!isOwner()) { toast('ສະເພາະເຈົ້າຂອງຮ້ານ'); return; }
     closeOrderSheet();
-    const owner = isOwner();
-    $$('.owner-only').forEach(b => { b.hidden = !owner; });
-    $('.admin-tabs').hidden = !owner;
-    $('#admin-sub').textContent = (me() || {}).name + (owner ? ' · ເຈົ້າຂອງຮ້ານ' : ' · ພະນັກງານ');
-    $('#orders-day').value = dayKey();
-    $('#orders-day').disabled = !owner;                              // staff see today's orders only
-    $('#orders-day').max = dayKey();
+    $('#orders-day').value = dayKey(); $('#orders-day').max = dayKey();
     sd = null; dirty = false; leaveArmed = false; syncSaveBar();
-    setTab(owner && adminTab !== 'orders' ? adminTab : 'orders');
+    setTab(PAGES[adminTab] ? adminTab : 'report');
     show('admin');
   }
   function setTab(t) {
     adminTab = t;
-    $$('.admin-tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
-    ['orders', 'report', 'settings'].forEach(x => { $('#tab-' + x).hidden = x !== t; });
+    const page = PAGES[t], panel = page.panel || t;
+    $$('#admin-nav button').forEach(b => { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    ['orders', 'report', 'settings', 'expenses'].forEach(x => { $('#tab-' + x).hidden = x !== panel; });
+    $('#admin-title').textContent = page.title;
+    $('#admin-sub').textContent = page.sub;
+    window.scrollTo(0, 0);
     if (t === 'orders') renderOrders();
     if (t === 'report') { if (!$('#rep-from').value) setRange('today'); else renderReport(); }
-    if (t === 'settings') { if (!sd) { sd = clone(cfg); sdQR = shopQR; } renderSettings(); }
+    if (t === 'expenses') { if (!$('#exp-month').value) $('#exp-month').value = dayKey().slice(0, 7); renderExpenses(); }
+    if (panel === 'settings') { if (!sd) { sd = clone(cfg); sdQR = shopQR; } renderSettings(); }
   }
-  $$('.admin-tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  $$('#admin-nav button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
   $('#admin-back').addEventListener('click', () => {
     if (dirty && !leaveArmed) { leaveArmed = true; toast('ຍັງບໍ່ໄດ້ບັນທຶກການຕັ້ງຄ່າ: ກົດອີກຄັ້ງເພື່ອອອກໂດຍບໍ່ບັນທຶກ'); return; }
     sd = null; dirty = false; openPos();
@@ -748,23 +763,24 @@
     box.classList.add('loading');                                   // keep the frame while loading
     const days = Math.round((parseDay(b) - parseDay(a)) / DAY_MS) + 1;
     const pa = addDays(a, -days), pb = addDays(a, -1);              // the same number of days just before
-    const [cur, prev] = await Promise.all([loadSales(a, b), loadSales(pa, pb)]);
+    const safeExp = (x, y) => loadExpenses(x, y).then(l => l.reduce((t, e) => t + e.amount, 0)).catch(() => null);
+    const [cur, prev, exp, prevExp] = await Promise.all([loadSales(a, b), loadSales(pa, pb), safeExp(a, b), safeExp(pa, pb)]);
     if (seq !== repSeq) return;                                     // a newer range was picked meanwhile
     cur.sales.sort((x, y) => x.at - y.at);
     // a range that includes today is compared up to the same time of day, not against a full day
     const sameTime = b >= dayKey(), cutoff = Date.now() - days * DAY_MS;
     const prevSales = sameTime ? prev.sales.filter(s => s.at <= cutoff) : prev.sales;
-    rep = Object.assign(summarize(cur.sales), { a, b, days, live: cur.live, sameTime, prev: summarize(prevSales) });
+    rep = Object.assign(summarize(cur.sales), { a, b, days, live: cur.live, sameTime, prev: summarize(prevSales), exp, prevExp });
     box.classList.remove('loading');
     drawReport();
   }
 
-  function delta(now, before) {                                     // "▲ 12%" vs the previous period
+  function delta(now, before, upIsBad) {                            // "▲ 12%" vs the previous period
     const d = el('span', 'delta');
-    if (!before) { d.classList.add('flat'); d.textContent = now ? 'ບໍ່ມີຂໍ້ມູນໄລຍະກ່ອນ' : '—'; return d; }
+    if (before == null || before <= 0) { d.classList.add('flat'); d.textContent = before === 0 && now ? 'ບໍ່ມີຂໍ້ມູນໄລຍະກ່ອນ' : '—'; return d; }
     const pct = Math.round((now - before) / before * 100);
     const dir = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
-    d.classList.add(dir);
+    d.classList.add(dir === 'flat' ? 'flat' : (dir === 'up') !== !!upIsBad ? 'good' : 'bad');
     if (dir !== 'flat') d.insertAdjacentHTML('beforeend', dir === 'up' ? ARROW_UP : ARROW_DOWN);
     d.appendChild(document.createTextNode((pct > 0 ? '+' : '') + pct + '%'));
     d.setAttribute('aria-label', (pct > 0 ? 'ເພີ່ມຂຶ້ນ ' : pct < 0 ? 'ຫຼຸດລົງ ' : 'ເທົ່າເດີມ ') + Math.abs(pct) + '%');
@@ -782,14 +798,23 @@
     const top = el('div', 'dash-top');
     const hero = el('div', 'hero');
     hero.append(el('span', 'hero-label', 'ຍອດຂາຍ · ' + rangeText(rep.a, rep.b)), el('b', 'hero-value', kip(rep.total)));
-    const hl = el('div', 'hero-delta'); hl.append(delta(rep.total, p.total), el('span', '', vsText + ' (' + kip(p.total) + ')'));
+    const hl = el('div', 'hero-delta');
+    if (p.total) hl.append(delta(rep.total, p.total), el('span', '', vsText + ' (' + kip(p.total) + ')'));
+    else hl.append(el('span', '', 'ຍັງບໍ່ມີຍອດຂາຍໃນໄລຍະກ່ອນໜ້າ ໃຫ້ທຽບ'));
     hero.appendChild(hl); top.appendChild(hero);
     const stats = el('div', 'stats');
-    [['ຈຳນວນບິນ', n.toLocaleString('en-US'), n, pn],
-     ['ຈຳນວນແກ້ວ', rep.cups.toLocaleString('en-US'), rep.cups, p.cups],
-     ['ສະເລ່ຍຕໍ່ບິນ', kip(n ? rep.total / n : 0), n ? rep.total / n : 0, pn ? p.total / pn : 0]]
-      .forEach(([label, value, now, before]) => {
-        const t = el('div', 'stat'); t.append(el('span', 'stat-label', label), el('b', 'stat-value', value), delta(now, before));
+    const net = rep.total - rep.vat, profit = rep.exp == null ? null : net - rep.exp;
+    const prevProfit = rep.prevExp == null ? null : (p.total - p.vat) - rep.prevExp;
+    [['ຈຳນວນບິນ', n.toLocaleString('en-US') + ' ບິນ · ' + rep.cups + ' ແກ້ວ', n, pn],
+     ['ສະເລ່ຍຕໍ່ບິນ', kip(n ? rep.total / n : 0), n ? rep.total / n : 0, pn ? p.total / pn : 0],
+     ['ລາຍຈ່າຍ', rep.exp == null ? '—' : kip(rep.exp), rep.exp, rep.prevExp, true, 'expenses'],
+     ['ກຳໄລ', profit == null ? '—' : kip(profit), profit, prevProfit, false, 'profit']]
+      .forEach(([label, value, now, before, upIsBad, kind]) => {
+        const t = el('div', 'stat' + (kind ? ' ' + kind : '') + (kind === 'profit' && profit < 0 ? ' loss' : ''));
+        t.append(el('span', 'stat-label', label), el('b', 'stat-value', value), delta(now || 0, before, upIsBad));
+        if (kind === 'expenses' && !rep.exp) {
+          const go = button('+ ບັນທຶກລາຍຈ່າຍ', 'text-btn link', () => setTab('expenses')); t.appendChild(go);
+        }
         stats.appendChild(t);
       });
     top.appendChild(stats); box.appendChild(top);
@@ -804,6 +829,16 @@
     const trend = chartCard(rep.days === 1 ? 'ຍອດຂາຍຕາມຊົ່ວໂມງ' : rep.days > 45 ? 'ຍອດຂາຍລາຍເດືອນ' : 'ຍອດຂາຍລາຍວັນ',
       rep.days === 1 ? 'ເບິ່ງວ່າຊ່ວງໃດຂາຍດີທີ່ສຸດ' : 'ແຕ່ລະແທ່ງ = ຍອດຂາຍ 1 ' + (rep.days > 45 ? 'ເດືອນ' : 'ມື້'), 'wide');
     const plot = el('div', 'plot'); trend.appendChild(plot); grid.appendChild(trend);
+    if (rep.exp != null) {                                          // how profit is worked out, step by step
+      const pc = chartCard('ກຳໄລ', 'ຍອດຂາຍ ຫັກ VAT ແລະ ລາຍຈ່າຍ', 'wide profit-card');
+      const steps = el('div', 'pl');
+      [['ຍອດຂາຍ (ລວມ VAT)', rep.total, ''], ['VAT ' + Math.round(cfg.shop.vatRate * 100) + '% (ຈ່າຍລັດ)', -rep.vat, 'minus'],
+       ['ລາຍຮັບສຸດທິ', net, 'sub'], ['ລາຍຈ່າຍ', -rep.exp, 'minus'], ['ກຳໄລ', profit, 'result' + (profit < 0 ? ' loss' : '')]]
+        .forEach(([k, v, cls]) => { const r = el('div', 'pl-row ' + cls); r.append(el('span', '', k), el('b', '', kip(v))); steps.appendChild(r); });
+      pc.appendChild(steps);
+      if (!rep.exp) pc.appendChild(el('p', 'set-note', 'ຍັງບໍ່ມີລາຍຈ່າຍໃນຊ່ວງນີ້: ກຳໄລຈະຖືກຕ້ອງເມື່ອບັນທຶກຕົ້ນທຶນໃນໜ້າ ລາຍຈ່າຍ.'));
+      grid.appendChild(pc);
+    }
     // left column: payment mix + staff; right column: best sellers
     const col = el('div', 'dash-col'); grid.appendChild(col);
     const pay = chartCard('ວິທີຊຳລະ', 'ສ່ວນແບ່ງຂອງຍອດຂາຍ'); pay.appendChild(paymentMix()); col.appendChild(pay);
@@ -979,6 +1014,7 @@
     printHTML(`<div class="rc">
       <div class="rc-c"><b class="rc-shop">${esc(cfg.shop.name)}</b><div>ລາຍງານຍອດຂາຍ · ${rangeText(rep.a, rep.b)}</div><div>ພິມ ${dateStr(Date.now())} ${timeStr(Date.now())} · ${esc(me().name)}</div></div>
       <hr>${r('ຍອດຂາຍ', kip(rep.total))}${r('ຈຳນວນບິນ', rep.sales.length)}${r('ຈຳນວນແກ້ວ', rep.cups)}${r('VAT', kip(rep.vat))}${r('ຍົກເລີກ', rep.voids + ' · ' + kip(rep.voidTotal))}
+      ${rep.exp != null ? '<hr>' + r('ລາຍຈ່າຍ', kip(rep.exp)) + r('ກຳໄລ', kip(rep.total - rep.vat - rep.exp)) : ''}
       <hr>${['cash', 'card', 'qr'].map(m => r(METHOD_NAME[m] + ' (' + (rep.byMethod[m] || { n: 0 }).n + ')', kip((rep.byMethod[m] || { total: 0 }).total))).join('')}
       <hr>${Object.entries(rep.byStaff).map(([k, v]) => r(k + ' (' + v.n + ')', kip(v.total))).join('')}
       <hr>${rep.items.map(([k, v]) => r(v.qty + '× ' + k, kip(v.total))).join('')}
@@ -1003,6 +1039,93 @@
     const a = el('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+
+  /* ---- Expenses (owner): record costs so the dashboard can show profit ---- */
+  const EXP_CATS = [['ingredients', 'ວັດຖຸດິບ'], ['packaging', 'ແກ້ວ ແລະ ບັນຈຸພັນ'], ['salary', 'ເງິນເດືອນ'], ['rent', 'ຄ່າເຊົ່າ'], ['utilities', 'ຄ່ານ້ຳ-ໄຟ-ເນັດ'], ['other', 'ອື່ນໆ']];
+  const catName = (id) => (EXP_CATS.find(c => c[0] === id) || [id, id])[1];
+  const monthRange = (m) => { const [y, mo] = m.split('-').map(Number); return [m + '-01', m + '-' + pad2(new Date(y, mo, 0).getDate())]; };
+  async function loadExpenses(from, to) {
+    const list = cloud.on ? (await api('GET', 'expenses?from=' + from + '&to=' + to)).expenses : await db.expRange(from, to);
+    return list.sort((x, y) => y.day.localeCompare(x.day) || y.created - x.created);
+  }
+  const saveExpense = (e) => cloud.on ? api('POST', 'expenses', e) : db.expPut(e);
+  const deleteExpense = (id) => cloud.on ? api('DELETE', 'expenses/' + encodeURIComponent(id)) : db.expDel(id);
+  const expError = (e) => toast(!e.status && cloud.on ? 'ບໍ່ມີອິນເຕີເນັດ: ລາຍຈ່າຍຕ້ອງບັນທຶກແບບອອນລາຍ' : 'ບັນທຶກບໍ່ສຳເລັດ' + (e.message ? ': ' + e.message : ''));
+  let expDraft = { day: dayKey(), category: 'ingredients', note: '', amount: 0 };
+
+  $('#exp-month').addEventListener('change', renderExpenses);
+  async function renderExpenses() {
+    const box = $('#expenses-body');
+    const month = $('#exp-month').value || dayKey().slice(0, 7), [from, to] = monthRange(month);
+    let list;
+    box.classList.add('loading');
+    try { list = await loadExpenses(from, to); }
+    catch (e) { box.classList.remove('loading'); box.innerHTML = ''; box.appendChild(el('p', 'warn', !e.status ? 'ບໍ່ມີອິນເຕີເນັດ: ເຊື່ອມຕໍ່ເພື່ອເບິ່ງລາຍຈ່າຍ' : 'ອ່ານລາຍຈ່າຍບໍ່ໄດ້')); return; }
+    box.classList.remove('loading'); box.innerHTML = '';
+    const total = list.reduce((t, e) => t + e.amount, 0);
+
+    const layout = el('div', 'exp-layout');
+    // add form
+    const form = el('section', 'card exp-form');
+    form.appendChild(el('h3', 'set-title', 'ເພີ່ມລາຍຈ່າຍ'));
+    const cats = el('div', 'opt-chips'); cats.setAttribute('role', 'radiogroup'); cats.setAttribute('aria-label', 'ປະເພດລາຍຈ່າຍ');
+    EXP_CATS.forEach(([id, name]) => {
+      const b = el('button', 'opt-chip', name); b.type = 'button'; b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', expDraft.category === id); b.setAttribute('aria-pressed', expDraft.category === id);
+      b.addEventListener('click', () => { expDraft.category = id; [...cats.children].forEach(x => { x.setAttribute('aria-checked', x === b); x.setAttribute('aria-pressed', x === b); }); });
+      cats.appendChild(b);
+    });
+    const lbl = (t, c) => { const w = el('label', 'set-field'); w.append(el('span', 'set-label', t), c); return w; };
+    const day = el('input', 'field'); day.type = 'date'; day.value = expDraft.day; day.max = dayKey();
+    day.addEventListener('change', () => { expDraft.day = day.value; });
+    const note = el('input', 'field'); note.placeholder = 'ເຊັ່ນ: ນົມສົດ 10 ລິດ'; note.maxLength = 120; note.value = expDraft.note;
+    note.addEventListener('input', () => { expDraft.note = note.value; });
+    const amtWrap = el('span', 'money'); amtWrap.appendChild(el('span', 'money-sym', '₭'));
+    const amt = el('input', 'field num-in'); amt.inputMode = 'numeric'; amt.placeholder = '0'; amt.setAttribute('aria-label', 'ຈຳນວນເງິນ');
+    amt.value = expDraft.amount || '';
+    amt.addEventListener('input', () => { expDraft.amount = toInt(amt.value); });
+    amtWrap.appendChild(amt);
+    const add = el('button', 'primary', 'ບັນທຶກລາຍຈ່າຍ'); add.type = 'button';
+    add.addEventListener('click', async () => {
+      if (!(expDraft.amount > 0)) { toast('ກະລຸນາໃສ່ຈຳນວນເງິນ'); amt.focus(); return; }
+      if (!expDraft.day) { toast('ກະລຸນາເລືອກວັນທີ'); return; }
+      add.disabled = true; add.textContent = 'ກຳລັງບັນທຶກ…';
+      try {
+        await saveExpense({ id: 'x' + Date.now() + Math.random().toString(36).slice(2, 6), day: expDraft.day, category: expDraft.category, note: expDraft.note.trim(), amount: expDraft.amount, byName: me().name, created: Date.now() });
+        toast('ບັນທຶກ ' + kip(expDraft.amount) + ' ແລ້ວ');
+        expDraft = { day: expDraft.day, category: expDraft.category, note: '', amount: 0 };
+        if (expDraft.day.slice(0, 7) !== month) $('#exp-month').value = expDraft.day.slice(0, 7);
+        renderExpenses();
+      } catch (e) { expError(e); add.disabled = false; add.textContent = 'ບັນທຶກລາຍຈ່າຍ'; }
+    });
+    const two = el('div', 'set-grid'); two.append(lbl('ວັນທີ', day), lbl('ຈຳນວນເງິນ', amtWrap));
+    form.append(lbl('ປະເພດ', cats), two, lbl('ລາຍລະອຽດ', note), add);
+    layout.appendChild(form);
+
+    // month summary by category
+    const sum = el('section', 'card exp-sum');
+    sum.append(el('span', 'stat-label', 'ລາຍຈ່າຍທັງໝົດ · ' + month.split('-').reverse().join('/')), el('b', 'stat-value', kip(total)));
+    const byCat = {}; list.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + e.amount; });
+    sum.appendChild(rankBars(Object.entries(byCat).sort((x, y) => y[1] - x[1]).map(([k, v]) => ({ name: catName(k), value: v, sub: Math.round(v / (total || 1) * 100) + '%' }))));
+    layout.appendChild(sum);
+    box.appendChild(layout);
+
+    // list
+    const listCard = el('section', 'card exp-list');
+    listCard.appendChild(el('h3', 'set-title', 'ລາຍການ (' + list.length + ')'));
+    if (!list.length) listCard.appendChild(el('p', 'muted small', 'ຍັງບໍ່ມີລາຍຈ່າຍໃນເດືອນນີ້. ເພີ່ມລາຍການທຳອິດຢູ່ຂ້າງເທິງ.'));
+    list.forEach(e => {
+      const row = el('div', 'exp-row');
+      const main = el('div', 'exp-main'); main.append(el('span', 'exp-note', e.note || catName(e.category)), el('small', '', shortDate(e.day) + ' · ' + catName(e.category) + (e.byName ? ' · ' + e.byName : '')));
+      const del = iconButton('ລຶບລາຍຈ່າຍ ' + kip(e.amount), async () => {
+        if (!del.dataset.armed) { del.dataset.armed = '1'; del.classList.add('armed'); del.title = 'ກົດອີກຄັ້ງເພື່ອລຶບ'; toast('ກົດອີກຄັ້ງເພື່ອລຶບ ' + kip(e.amount)); return; }
+        try { await deleteExpense(e.id); toast('ລຶບແລ້ວ'); renderExpenses(); } catch (err) { expError(err); }
+      });
+      row.append(main, el('b', 'exp-amt', kip(e.amount)), del);
+      listCard.appendChild(row);
+    });
+    box.appendChild(listCard);
   }
 
   /* ---- Settings (owner): shop, receipt, LaoQR, staff, menu, option prices, backup ---- */
@@ -1070,22 +1193,6 @@
     t.appendChild(el('span', 'set-line-label', label));
     if (hint) t.appendChild(el('span', 'set-note', hint));
     r.append(t, control); return r;
-  }
-
-  const SECTIONS = [['shop', 'ຮ້ານ ແລະ ໃບບິນ'], ['qr', 'LaoQR'], ['staff', 'ພະນັກງານ'], ['menu', 'ເມນູ ແລະ ລາຄາ'], ['prices', 'ລາຄາຕົວເລືອກ'], ['backup', 'ສຳຮອງຂໍ້ມູນ']];
-  let navObserver = null;
-  function renderSettingsNav() {
-    const nav = $('#set-nav'); nav.innerHTML = '';
-    SECTIONS.forEach(([id, name]) => {
-      const b = button(name, '', () => { $('#set-' + id).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-      b.dataset.sec = id; nav.appendChild(b);
-    });
-    if (navObserver) navObserver.disconnect();
-    if (!('IntersectionObserver' in window)) return;
-    navObserver = new IntersectionObserver((entries) => {        // highlight the section being read
-      entries.forEach(e => { if (e.isIntersecting) $$('#set-nav button').forEach(b => b.setAttribute('aria-current', b.dataset.sec === e.target.id.slice(4))); });
-    }, { rootMargin: '-20% 0px -70% 0px' });
-    $$('#settings-body .set-sec').forEach(s => navObserver.observe(s));
   }
 
   function renderSettings() {
@@ -1228,7 +1335,9 @@
     }
     bk.appendChild(bl); box.appendChild(bk);
 
-    renderSettingsNav(); syncSaveBar();
+    const keep = (PAGES[adminTab] || {}).sections || [];
+    $$('#settings-body > .set-sec').forEach(sec => { if (!keep.includes(sec.id.slice(4))) sec.remove(); });
+    syncSaveBar();
     window.scrollTo(0, keepY);
   }
 
@@ -1293,7 +1402,8 @@
     }
     let sales = [];
     try { sales = await db.all(); } catch (e) { toast('ອ່ານຍອດຂາຍບໍ່ໄດ້'); return; }
-    const data = { app: 'duaychai-pos', version: 1, at: new Date().toISOString(), config: cfg, qr: shopQR, orderNo: state.orderNo, sales };
+    const expenses = await db.expRange('0000-01-01', '9999-12-31').catch(() => []);
+    const data = { app: 'duaychai-pos', version: 1, at: new Date().toISOString(), config: cfg, qr: shopQR, orderNo: state.orderNo, sales, expenses };
     download('duaychai-backup_' + dayKey() + '.json', JSON.stringify(data), 'application/json');
   }
   function importBackup(file) {
@@ -1302,7 +1412,7 @@
       let data;
       try { data = JSON.parse(r.result); } catch (e) { toast('ໄຟລ໌ບໍ່ຖືກຕ້ອງ'); return; }
       if (!data || data.app !== 'duaychai-pos' || !data.config) { toast('ບໍ່ແມ່ນໄຟລ໌ສຳຮອງຂອງແອັບນີ້'); return; }
-      try { for (const s of data.sales || []) await db.put(s); } catch (e) { toast('ກູ້ຄືນຍອດຂາຍບໍ່ສຳເລັດ'); return; }
+      try { for (const s of data.sales || []) await db.put(s); for (const x of data.expenses || []) await db.expPut(x); } catch (e) { toast('ກູ້ຄືນຍອດຂາຍບໍ່ສຳເລັດ'); return; }
       cfg = Object.assign(clone(DEFAULTS), data.config); store.set('config', cfg);
       shopQR = data.qr || null; if (shopQR) store.set('qr', shopQR);
       if (data.orderNo > state.orderNo) { state.orderNo = data.orderNo; store.set('orderNo', state.orderNo); }

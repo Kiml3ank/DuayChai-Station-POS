@@ -187,15 +187,23 @@ img{max-width:100%}
 .sync.warn-text{color:#b26a00}
 .sale .tag.wait{background:#fbecd0;color:#8a5200}
 
-/* ---------- Manage screen ---------- */
-.admin{display:flex;flex-direction:column;gap:18px;width:100%;max-width:1120px;margin:0 auto;padding:22px 28px 28px}
-.admin .co-head{gap:14px}
-/* tabs: the same rounded switch as dine-in / takeaway */
-.admin-tabs{display:inline-flex;align-self:flex-start;gap:0;background:var(--sunk);border-radius:999px;padding:4px}
-.admin-tabs button{flex:none;min-height:40px;padding:0 22px;border:0;border-radius:999px;background:none;color:var(--muted);font-size:14px;font-weight:600}
-.admin-tabs button[aria-selected="true"]{background:var(--card);color:var(--ink);border:0;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+/* ---------- Owner area: sidebar + pages ---------- */
+.admin{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:100vh;min-height:100dvh}
+.admin-side{position:sticky;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column;gap:20px;padding:18px 12px;background:var(--panel);border-right:1px solid var(--line)}
+.admin-logo{width:92px;margin:2px 0 0 10px}
+.admin-nav{display:flex;flex-direction:column;gap:2px}
+.admin-nav button,.admin-exit{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--r-sm);font-size:14px;font-weight:500;color:var(--muted);text-align:left;transition:background .15s,color .15s}
+.admin-nav button svg,.admin-exit svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.admin-nav button:hover,.admin-exit:hover{background:var(--sunk);color:var(--ink)}
+.admin-nav button[aria-current="page"]{background:var(--dark);color:#fff;font-weight:600}
+.admin-exit{margin-top:auto;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.admin-main{display:flex;flex-direction:column;gap:16px;width:100%;max-width:1080px;padding:24px 28px 32px;min-width:0}
+.admin-head .h-lao{font-size:22px}
+.admin-head p{margin:2px 0 0}
 .admin-panel{display:flex;flex-direction:column;gap:14px}
-#report-body,#orders-list{display:flex;flex-direction:column;gap:14px}
+#report-body,#orders-list,#expenses-body{display:flex;flex-direction:column;gap:14px}
+#expenses-body{transition:opacity .2s}
+#expenses-body.loading{opacity:.5}
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .toolbar label{display:flex;align-items:center;gap:8px}
 .toolbar .field{width:auto;min-height:40px;border-radius:999px;padding:0 14px}
@@ -223,21 +231,23 @@ img{max-width:100%}
 #report-body.loading{opacity:.5}
 .toolbar .quick button[aria-pressed="true"]{background:var(--dark);border-color:var(--dark);color:#fff}
 .dash-top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,2fr);gap:12px}
-.hero{background:var(--dark);color:#fff;border-radius:var(--r);padding:20px 24px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:150px}
+.hero{background:var(--dark);color:#fff;border-radius:var(--r);padding:20px 24px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:180px}
 .hero-label{font-size:13px;color:#d6d3cc}
 .hero-value{font-size:48px;line-height:1.05;font-weight:700;letter-spacing:-.02em;font-family:var(--lao)}
 .hero-delta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12.5px;color:#d6d3cc}
-.hero .delta.up{background:#2e5c3f;color:#d9f2e0}
-.hero .delta.down{background:#6a2d27;color:#ffdcd6}
+.hero .delta.good{background:#2e5c3f;color:#d9f2e0}
+.hero .delta.bad{background:#6a2d27;color:#ffdcd6}
 .hero .delta.flat{background:#474747;color:#e6e4de}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.stat{background:var(--card);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stat{background:var(--card);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.stat.loss .stat-value{color:var(--danger)}
+.text-btn.link{padding:2px 0;font-size:12.5px;text-decoration:underline;text-underline-offset:3px}
 .stat-label{font-size:12.5px;color:var(--muted)}
-.stat-value{font-size:26px;line-height:1.15;font-weight:700;font-family:var(--lao)}
+.stat-value{font-size:22px;line-height:1.2;font-weight:700;font-family:var(--lao)}
 .delta{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;padding:2px 8px 2px 6px;border-radius:999px;white-space:nowrap}
 .delta svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.delta.up{background:#e3f1e7;color:#1f6b3c}
-.delta.down{background:#f8e4e1;color:#a5321f}
+.delta.good{background:#e3f1e7;color:#1f6b3c}
+.delta.bad{background:#f8e4e1;color:#a5321f}
 .delta.flat{background:var(--sunk);color:var(--muted);padding-left:8px}
 .dash-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
 .dash-card{padding:18px 20px;display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -292,6 +302,31 @@ img{max-width:100%}
 .chart-tip{position:fixed;z-index:50;pointer-events:none;background:var(--dark);color:#fff;border-radius:10px;padding:7px 11px;display:flex;flex-direction:column;gap:1px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .chart-tip b{font-size:14px;font-variant-numeric:tabular-nums}
 .chart-tip span{font-size:11.5px;color:#d6d3cc}
+
+/* profit breakdown */
+.pl{display:flex;flex-direction:column;max-width:520px}
+.pl-row{display:flex;justify-content:space-between;gap:16px;padding:8px 0;font-size:14px;border-top:1px solid var(--line)}
+.pl-row:first-child{border-top:0}
+.pl-row b{font-variant-numeric:tabular-nums;font-weight:600}
+.pl-row.minus{color:var(--muted)}
+.pl-row.sub{font-weight:600}
+.pl-row.result{border-top:1.5px solid var(--ink);font-size:16px;font-weight:700}
+.pl-row.result b{font-size:20px;font-weight:700}
+.pl-row.loss b{color:var(--danger)}
+/* expenses page */
+.exp-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:start}
+.exp-form,.exp-sum,.exp-list{padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.exp-form .primary{min-height:46px}
+.exp-sum .stat-value{font-size:30px}
+.exp-row{display:grid;grid-template-columns:minmax(0,1fr) auto 36px;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.exp-main{display:flex;flex-direction:column;min-width:0}
+.exp-note{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.exp-main small{font-size:12px;color:var(--muted)}
+.exp-amt{font-variant-numeric:tabular-nums;font-size:14.5px}
+.icon-act.armed{background:#f6e3e0;color:var(--danger)}
+.exp-form .field,.exp-form select{min-height:42px;border-radius:10px;padding:0 12px;background:var(--app);border:1px solid transparent}
+.exp-form .field:focus{outline:0;border-color:var(--ink);background:var(--card)}
+.exp-form .money .field{width:100%;padding-left:28px;text-align:right}
 
 /* ---------- Settings ---------- */
 .set-layout{display:grid;grid-template-columns:176px minmax(0,1fr);gap:28px;align-items:start}
@@ -440,9 +475,17 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
   .checkout{padding:16px 14px 20px}
   .co-body{grid-template-columns:1fr}
   .done-box .h-lao{font-size:24px}
-  .admin{padding:16px 14px 20px}
-  .admin-tabs{align-self:stretch;display:flex}
-  .admin-tabs button{flex:1;padding:0 8px}
+  .admin{display:block}
+  .admin-side{position:sticky;top:0;z-index:12;height:auto;flex-direction:row;align-items:center;gap:8px;padding:8px 10px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+  .admin-logo{display:none}
+  .admin-nav{flex-direction:row;gap:4px}
+  .admin-nav button,.admin-exit{flex:none;padding:8px 12px;font-size:13px;white-space:nowrap}
+  .admin-nav button svg{display:none}
+  .admin-exit{order:-1;margin:0;padding:8px}
+  .admin-exit span{display:none}
+  .admin-main{padding:16px 14px 24px}
+  .exp-layout{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .sale summary{grid-template-columns:56px 44px minmax(0,1fr) auto}
   .sale summary .grow{grid-column:1/-1;order:9}
   .dash-top,.dash-grid{grid-template-columns:1fr}

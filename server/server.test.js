@@ -99,3 +99,19 @@ test('menu photos are shared', async () => {
   assert.equal((await call('PUT', '/api/images/latte', { data: 'data:image/jpeg;base64,AAAA' }, staff)).status, 200);
   assert.equal((await call('GET', '/api/images', null, owner)).json.images.latte, 'data:image/jpeg;base64,AAAA');
 });
+
+test('expenses: owner only, add, edit, list by date, delete', async () => {
+  const e = { id: 'e1', day: '2026-12-03', category: 'ingredients', note: 'ນົມສົດ 10 ລິດ', amount: 250000 };
+  assert.equal((await call('POST', '/api/expenses', e, staff)).status, 403);
+  assert.equal((await call('POST', '/api/expenses', { ...e, amount: -5 }, owner)).status, 400);
+  assert.equal((await call('POST', '/api/expenses', e, owner)).status, 200);
+  assert.equal((await call('POST', '/api/expenses', { ...e, amount: 300000 }, owner)).status, 200);   // edit
+  let r = await call('GET', '/api/expenses?from=2026-12-01&to=2026-12-31', null, owner);
+  assert.equal(r.json.expenses.length, 1);
+  assert.equal(r.json.expenses[0].amount, 300000);
+  assert.equal(r.json.expenses[0].byName, 'ພອຍ');
+  assert.equal((await call('GET', '/api/expenses?from=2026-12-01&to=2026-12-31', null, staff)).status, 403);
+  assert.equal((await call('DELETE', '/api/expenses/e1', null, owner)).status, 200);
+  r = await call('GET', '/api/expenses?from=2026-12-01&to=2026-12-31', null, owner);
+  assert.equal(r.json.expenses.length, 0);
+});

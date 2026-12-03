@@ -11,7 +11,7 @@ Staff who have logged in online before can still log in offline. Reports and set
 - **Node.js 22.13+**, no npm packages (uses the built-in `node:sqlite`).
 - One SQLite file: `data/pos.db`. Daily copies in `data/backups/` (30 days kept).
 - PINs are never stored as plain text. Logins give a 30-day token. Five wrong PINs → 30 s lock.
-- Owners: settings, reports, void bills, backup. Staff: sell, today's orders, menu photos.
+- Owners: dashboard, expenses, settings, void bills, backup. Staff: sell and print receipts.
 
 ## Try it on your computer
 
@@ -82,4 +82,7 @@ All JSON. Send `Authorization: Bearer <token>` after logging in.
 | POST | `/api/sales` | signed in | `{ sales: [...] }` upload (safe to send twice; only owners can void) |
 | GET | `/api/sales?from=YYYY-MM-DD&to=YYYY-MM-DD` | owner (staff: today) | bills in a date range |
 | GET / PUT | `/api/images`, `/api/images/:id` | signed in | shared menu photos |
+| GET | `/api/expenses?from=…&to=…` | owner | expenses in a date range |
+| POST | `/api/expenses` | owner | add or edit one expense `{ id, day, category, note, amount }` |
+| DELETE | `/api/expenses/:id` | owner | delete one expense |
 | GET | `/api/backup` | owner | everything as one JSON file |

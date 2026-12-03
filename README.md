@@ -27,13 +27,18 @@ A staff ordering app for **DuayChai Station**, a coffee shop in Laos, built for 
 
 Use the home-screen app, not a Safari tab: data saved by the home-screen app is kept by iOS, and it is separate from Safari's.
 
-## Manage screen (ຈັດການ)
+## Owner area (ຈັດການ, owner only)
 
-- **ອໍເດີ (Orders):** today's paid orders. Tap one to see it, reprint the receipt, or (owner) void it.
-- **ລາຍງານຍອດຂາຍ (Report, owner):** sales for today / 7 days / this month or any dates: total, bills, cups, average bill, VAT, voids, by payment method, by staff, by day, best sellers. **Print** it on the receipt printer (end-of-day close) or **download CSV** for Excel.
-- **ຕັ້ງຄ່າ (Settings, owner):** shop and receipt, LaoQR image, staff and PINs (owner / staff roles), menu (add, remove, hide when sold out, price, options), option prices, and **backup / restore**.
+Staff do not see the ຈັດການ button. The owner gets a sidebar with:
 
-Staff can sell, print and reprint receipts and see today's orders. Only owners see reports, void bills and change settings. Five wrong PINs in a row lock the keypad for 30 seconds.
+- **ພາບລວມ (Dashboard):** sales for today / 7 days / this month or any dates, with the change against the previous period (today is compared with yesterday up to the same time); bills, average bill, expenses and profit; sales by hour or by day; payment mix; best-selling drinks; sales per staff member; how profit is worked out (sales − VAT − expenses). Print it on the receipt printer or download CSV for Excel.
+- **ອໍເດີ (Orders):** every bill of a day: reprint or void.
+- **ເມນູ ແລະ ລາຄາ (Menu):** drinks by category, prices, options, sold-out switch, option prices.
+- **ພະນັກງານ (Staff):** names, PINs, owner / staff role.
+- **ລາຍຈ່າຍ (Expenses):** record costs (ingredients, cups, salaries, rent, utilities, other); monthly total by category.
+- **ຕັ້ງຄ່າ (Settings):** shop and receipt, LaoQR image, backup.
+
+Five wrong PINs in a row lock the keypad for 30 seconds.
 
 ## Receipts
 

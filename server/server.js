@@ -36,6 +36,10 @@ db.exec(`
     data TEXT NOT NULL, received_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS sales_day ON sales(day);
   CREATE TABLE IF NOT EXISTS images (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS expenses (
+    id TEXT PRIMARY KEY, day TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+    amount INTEGER NOT NULL, by_name TEXT, created INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS expenses_day ON expenses(day);
 `);
 const getKV = (k, d) => { const r = db.prepare('SELECT v FROM kv WHERE k = ?').get(k); return r ? JSON.parse(r.v) : d; };
 const setKV = (k, v) => db.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, JSON.stringify(v));
@@ -247,12 +251,39 @@ async function api(req, res, url, send) {
     return send(200, { ok: true });
   }
 
+  if (route === 'GET /api/expenses') {
+    if (!need('owner')) return;
+    const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+    if (!DAY.test(from) || !DAY.test(to)) return send(400, { error: 'from/to required (YYYY-MM-DD)' });
+    const rows = db.prepare('SELECT id, day, category, note, amount, by_name AS byName, created FROM expenses WHERE day BETWEEN ? AND ? ORDER BY day DESC, created DESC').all(from, to);
+    return send(200, { expenses: rows });
+  }
+
+  if (route === 'POST /api/expenses') {
+    if (!need('owner')) return;
+    const e = await body(req);
+    if (typeof e.id !== 'string' || e.id.length > 80 || !DAY.test(e.day) || !isInt(e.amount) || e.amount <= 0 ||
+        typeof e.category !== 'string' || e.category.length > 40 || (e.note != null && String(e.note).length > 200)) return send(400, { error: 'bad expense' });
+    db.prepare(`INSERT INTO expenses (id, day, category, note, amount, by_name, created) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET day = excluded.day, category = excluded.category, note = excluded.note, amount = excluded.amount`)
+      .run(e.id, e.day, e.category, String(e.note || ''), e.amount, user.name, Date.now());
+    return send(200, { ok: true });
+  }
+
+  const exp = /^DELETE \/api\/expenses\/([\w-]{1,80})$/.exec(route);
+  if (exp) {
+    if (!need('owner')) return;
+    db.prepare('DELETE FROM expenses WHERE id = ?').run(exp[1]);
+    return send(200, { ok: true });
+  }
+
   if (route === 'GET /api/backup') {
     if (!need('owner')) return;
     return send(200, {
       app: 'duaychai-pos', version: 1, at: new Date().toISOString(), server: true,
       config: { ...getKV('config'), staff: staffForClient(false, false) }, qr: getKV('qr', null), orderNo: nextNo().no,
-      sales: db.prepare('SELECT data FROM sales ORDER BY at').all().map(r => JSON.parse(r.data))
+      sales: db.prepare('SELECT data FROM sales ORDER BY at').all().map(r => JSON.parse(r.data)),
+      expenses: db.prepare('SELECT id, day, category, note, amount, by_name AS byName, created FROM expenses ORDER BY day').all()
     });
   }
 
