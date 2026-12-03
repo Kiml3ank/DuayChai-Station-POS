@@ -231,7 +231,7 @@
   const keyOf = (l) => [l.id, JSON.stringify(l.opts), l.shots || 0, l.note || ''].join('|');
 
   /* ================= 1. LOG IN ================= */
-  let pin = '', pickedStaff = state.staff || (cfg.staff[0] || {}).id;
+  let pin = '', pickedStaff = store.get('lastStaff', null) || state.staff || (cfg.staff[0] || {}).id;
   let fails = 0, lockedUntil = 0;
   const allDefaultPins = () => cfg.staff.length > 0 && cfg.staff.every(s => cloud.on ? s.isDefaultPin : s.pin === DEFAULT_PIN);
   function renderStaff() {
@@ -291,7 +291,7 @@
     checking = false;
     if (ok) {
       fails = 0;
-      state.staff = s.id; store.set('staff', s.id);
+      state.staff = s.id; store.set('staff', s.id); store.set('lastStaff', s.id);
       pin = ''; renderDots(); openPos();
       if (online) { pullConfig().then(() => { if (!$('#screen-pos').hidden) openPos(); }).catch(() => {}); pullImages(); cloud.dirty = true; syncSales(); }
       renderSync();
@@ -320,6 +320,23 @@
     state.staff = null; store.set('staff', null);
     closeOrderSheet(); renderStaff(); setPinMsg(); show('login');
   }
+  // Lock: ask for the PIN again. The order in progress is kept for after the PIN.
+  function lock() {
+    if (!$('#screen-login').hidden) return;
+    if (!$('#sheet').hidden) closeSheet();
+    hideTip();
+    if (state.staff) pickedStaff = state.staff;
+    pin = ''; renderDots();
+    logout();
+  }
+  // Coming back from another app (or the iPad screen turned off) asks for the PIN after the owner's delay.
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    const after = cfg.shop.lockAfter == null ? 60 : +cfg.shop.lockAfter;
+    if (hiddenAt && Date.now() - hiddenAt >= after * 1000) lock();
+    hiddenAt = 0;
+  });
 
   /* ================= 2. MENU ================= */
   function openPos() {
@@ -1242,6 +1259,7 @@
     const lines = el('div', 'set-lines');
     lines.append(
       line('ຂະໜາດເຈ້ຍ', 'ຕາມເຄື່ອງພິມໃບບິນຂອງຮ້ານ', segmented('ຂະໜາດເຈ້ຍ', sd.shop.paper, [[58, '58 mm'], [80, '80 mm'], [210, 'A4']], v => { sd.shop.paper = +v; })),
+      line('ລັອກໜ້າຈໍ', 'ຖາມ PIN ອີກເມື່ອອອກໄປແອັບອື່ນ ຫຼື ປິດໜ້າຈໍ iPad', segmented('ລັອກໜ້າຈໍ', sd.shop.lockAfter == null ? 60 : sd.shop.lockAfter, [[0, 'ທັນທີ'], [60, '1 ນາທີ'], [300, '5 ນາທີ']], v => { sd.shop.lockAfter = +v; })),
       line('ພິມອັດຕະໂນມັດ', 'ພິມໃບບິນທັນທີຫຼັງຢືນຢັນການຊຳລະ', toggle('ພິມອັດຕະໂນມັດ', sd.shop.autoPrint, v => { sd.shop.autoPrint = v; }, { hideLabel: true })),
       line('ເລກອໍເດີຕໍ່ໄປ', 'ປ່ຽນເມື່ອຕ້ອງການເລີ່ມນັບໃໝ່', input(state.orderNo, v => { sd._nextNo = toInt(v); }, { inputMode: 'numeric', label: 'ເລກອໍເດີຕໍ່ໄປ', cls: 'num-in short' })),
       line('ທົດລອງພິມ', 'ພິມໃບບິນຕົວຢ່າງດ້ວຍຂໍ້ມູນຂ້າງເທິງ', button('ພິມໃບບິນທົດລອງ', 'pill-btn plain', () => {
@@ -1506,7 +1524,9 @@
   /* ---------------- Start ---------------- */
   renderStaff(); setPinMsg();
   $('#install-tip').hidden = !(isIOS && !standalone);
-  if (state.staff && staffById(state.staff)) openPos(); else show('login');
+  // every time the app opens: PIN first (the last person is already picked)
+  if (state.staff) { pickedStaff = state.staff; state.staff = null; store.set('staff', null); renderStaff(); }
+  show('login');
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   connectCloud();
 
