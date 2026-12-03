@@ -109,6 +109,7 @@
     return data;
   }
   async function sha256(text) {
+    if (!(window.crypto && crypto.subtle)) throw new Error('needs https');   // plain http on a LAN: no offline PIN check
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
   }
@@ -269,8 +270,10 @@
         if (e.status === 429) { lockFor((e.data && e.data.wait) || 30); msg = ''; }
         else if (!e.status) {                                   // no internet: check on the iPad with the last synced PINs
           cloud.online = false;
-          if (s && s.check) ok = (await sha256(s.salt + ':' + entered)) === s.check;
-          else msg = 'ບໍ່ມີອິນເຕີເນັດ: ການເຂົ້າລະບົບຄັ້ງທຳອິດຕ້ອງອອນລາຍ';
+          let hash = null;
+          try { if (s && s.check) hash = await sha256(s.salt + ':' + entered); } catch (err) {}
+          if (hash) ok = hash === s.check;
+          else msg = 'ເຊື່ອມຕໍ່ເຊີບເວີບໍ່ໄດ້: ກວດອິນເຕີເນັດ ແລ້ວລອງໃໝ່';
         }
       }
     } else ok = !!s && entered === s.pin;

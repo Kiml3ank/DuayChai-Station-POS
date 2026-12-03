@@ -1,10 +1,10 @@
 /* DuayChai Station POS: offline support.
    Keeps the app files (and the Lao font) on the iPad so the POS opens without internet.
    Bump VERSION whenever you change a file, so iPads pick up the new version. */
-const VERSION = 'dcs-v22';
+const VERSION = 'dcs-v23';
 const FILES = [
   './', 'index.html', 'css/app.css', 'js/data.js', 'js/app.js', 'manifest.webmanifest',
-  'assets/logo.png', 'assets/icon-192.png', 'assets/icon-512.png'
+  'assets/logo.png', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (e) => {
