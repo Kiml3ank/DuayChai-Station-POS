@@ -401,6 +401,10 @@ img{max-width:100%}
 .exp-form .field,.exp-form select{min-height:42px;border-radius:10px;padding:0 12px;background:var(--app);border:1px solid transparent}
 .exp-form .field:focus{outline:0;border-color:var(--ink);background:var(--card)}
 .exp-form .money .field{width:100%;padding-left:28px;text-align:right}
+.exp-form .field{height:46px}
+/* iPad Safari draws its own date box: shorter, centred, and wider than its column. Make it match the other fields. */
+.exp-form input[type=date].field{-webkit-appearance:none;appearance:none;display:flex;align-items:center;width:100%;min-width:0;max-width:100%;text-align:left;line-height:normal}
+.exp-form input[type=date].field::-webkit-date-and-time-value{text-align:left;margin:0}
 
 /* ---------- Settings ---------- */
 .set-layout{display:grid;grid-template-columns:176px minmax(0,1fr);gap:28px;align-items:start}
