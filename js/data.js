@@ -20,11 +20,11 @@ const SHOP = {
 };
 
 /* Staff on the log-in screen. role 'owner' can see reports and change settings.
-   Everyone starts with PIN 1234: the owner must change them in Settings. */
+   Everyone starts with PIN 123456: the owner must change them in Settings. */
 const STAFF = [
-  { id: 'poy',  name: 'ພອຍ',  pin: '1234', role: 'owner' },
-  { id: 'noy',  name: 'ນ້ອຍ', pin: '1234', role: 'staff' },
-  { id: 'kham', name: 'ຄຳລາ', pin: '1234', role: 'staff' }
+  { id: 'poy',  name: 'ພອຍ',  pin: '123456', role: 'owner' },
+  { id: 'noy',  name: 'ນ້ອຍ', pin: '123456', role: 'staff' },
+  { id: 'kham', name: 'ຄຳລາ', pin: '123456', role: 'staff' }
 ];
 
 /* Menu categories (the first one shows everything). */

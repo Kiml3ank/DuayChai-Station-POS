@@ -30,13 +30,15 @@
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 
   /* ---------------- Shop config (editable in Settings, saved on this device) ---------------- */
-  const DEFAULT_PIN = '1234';
+  const DEFAULT_PIN = '123456';
+  const PIN_LEN = 6;                              // new PINs; older ones may still be 4 digits
   const DEFAULTS = { shop: SHOP, staff: STAFF, categories: CATEGORIES, options: OPTIONS, shot: SHOT, menu: MENU };
   function loadConfig() {
     const c = clone(DEFAULTS), saved = store.get('config', null);
     if (!saved) return c;
     Object.assign(c, saved);
     c.shop = Object.assign(clone(SHOP), saved.shop || {});
+    (c.staff || []).forEach(s => { delete s.salt; delete s.check; });   // older versions cached everyone's PIN hash here
     return c;
   }
   let cfg = loadConfig();
@@ -120,10 +122,30 @@
     cloud.online = true;
     return data;
   }
-  async function sha256(text) {
+  /* Offline log-in: after someone logs in online, this iPad keeps its own slow check of their PIN
+     (PBKDF2, made here, never sent anywhere), so they can log in again without internet.
+     Never for owners: the owner area needs internet anyway, and an owner check on an iPad could be attacked. */
+  const offline = store.get('offline', {});      // staff id → { salt, check, tag }
+  const hex = (buf) => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  async function pinHash(pin, salt) {
     if (!(window.crypto && crypto.subtle)) throw new Error('needs https');   // plain http on a LAN: no offline PIN check
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+    return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 150000 }, key, 256));
+  }
+  async function rememberOffline(st, pin) {
+    try {
+      if (st.role === 'owner') { delete offline[st.id]; }
+      else { const salt = hex(crypto.getRandomValues(new Uint8Array(16))); offline[st.id] = { salt, check: await pinHash(pin, salt), tag: st.pinTag }; }
+      store.set('offline', offline);
+    } catch (e) {}
+  }
+  function forgetStaleOffline() {                // PIN changed, became owner, or removed: drop that check
+    let changed = false;
+    for (const id of Object.keys(offline)) {
+      const s = staffById(id);
+      if (!s || s.role === 'owner' || (s.pinTag && s.pinTag !== offline[id].tag)) { delete offline[id]; changed = true; }
+    }
+    if (changed) store.set('offline', offline);
   }
   function adoptNextNo(n) {                                       // keep the day's count in step with other iPads
     if (!n || n.day !== dayKey()) return;
@@ -137,6 +159,7 @@
     shopQR = r.qr || null;
     if (shopQR) store.set('qr', shopQR); else try { localStorage.removeItem('dcs:qr'); } catch (e) {}
     adoptNextNo(r.nextNo);
+    forgetStaleOffline();
   }
   async function pullImages() {
     try {
@@ -260,7 +283,12 @@
       box.appendChild(b);
     });
   }
-  function renderDots() { $$('#pin-dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length)); }
+  const pinLen = () => { const s = staffById(pickedStaff) || {}; return cloud.on ? (s.pinLen || PIN_LEN) : ((s.pin || '').length || PIN_LEN); };
+  function renderDots() {
+    const box = $('#pin-dots'), n = pinLen();
+    if (box.children.length !== n) box.innerHTML = '<i></i>'.repeat(n);
+    $$('#pin-dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
+  }
   function setPinMsg(err) {
     const m = $('#pin-msg');
     const wait = Math.ceil((lockedUntil - Date.now()) / 1000);
@@ -273,9 +301,9 @@
     if (Date.now() < lockedUntil) return;
     if (k === 'clear') pin = '';
     else if (k === 'back') pin = pin.slice(0, -1);
-    else if (pin.length < 4) pin += k;
+    else if (pin.length < pinLen()) pin += k;
     setPinMsg(); renderDots();
-    if (pin.length === 4) setTimeout(checkPin, 120);            // checks automatically after the 4th digit
+    if (pin.length === pinLen()) setTimeout(checkPin, 120);     // checks automatically after the last digit
   }
   function lockFor(sec) {
     lockedUntil = Date.now() + sec * 1000;
@@ -289,17 +317,21 @@
     let ok = false, msg = true, online = false;
     if (cloud.on) {
       try {                                                     // the server checks the PIN
-        const r = await api('POST', 'login', { staffId: pickedStaff, pin: entered }, null);
+        const device = Object.values(cloud.tokens)[0];          // a signed-in iPad skips the per-name lock
+        const r = await api('POST', 'login', { staffId: pickedStaff, pin: entered, device }, null);
         cloud.tokens[r.staff.id] = r.token; store.set('tokens', cloud.tokens);
         ok = true; online = true;
+        rememberOffline(r.staff, entered);
       } catch (e) {
         if (e.status === 429) { lockFor((e.data && e.data.wait) || 30); msg = ''; }
-        else if (!e.status) {                                   // no internet: check on the iPad with the last synced PINs
+        else if (!e.status) {                                   // no internet: this iPad's own check, if this person logged in here before
           cloud.online = false;
+          const o = s && s.role !== 'owner' && offline[s.id];
           let hash = null;
-          try { if (s && s.check) hash = await sha256(s.salt + ':' + entered); } catch (err) {}
-          if (hash) ok = hash === s.check;
-          else msg = 'ເຊື່ອມຕໍ່ເຊີບເວີບໍ່ໄດ້: ກວດອິນເຕີເນັດ ແລ້ວລອງໃໝ່';
+          try { if (o) hash = await pinHash(entered, o.salt); } catch (err) {}
+          if (hash) ok = hash === o.check;
+          else msg = s && s.role === 'owner' ? 'ເຈົ້າຂອງຮ້ານຕ້ອງເຂົ້າລະບົບແບບອອນລາຍ: ກວດອິນເຕີເນັດ ແລ້ວລອງໃໝ່'
+            : 'ເຊື່ອມຕໍ່ເຊີບເວີບໍ່ໄດ້: ກວດອິນເຕີເນັດ ແລ້ວລອງໃໝ່';
         }
       }
     } else ok = !!s && entered === s.pin;
@@ -1436,8 +1468,8 @@
       const row = el('div', 'staff-row');
       const pinBox = el('div', 'pin-cell');
       pinBox.appendChild(input(s.pin, v => { s.pin = v.replace(/\D/g, ''); }, {
-        inputMode: 'numeric', maxLength: 4, type: 'tel', label: 'PIN ' + (s.name || ''), cls: 'num-in pin-in', autocomplete: 'off',
-        placeholder: cloud.on && !s._new ? '••••' : '4 ຕົວ' }));
+        inputMode: 'numeric', maxLength: PIN_LEN, type: 'tel', label: 'PIN ' + (s.name || ''), cls: 'num-in pin-in', autocomplete: 'off',
+        placeholder: cloud.on && !s._new ? '••••••' : PIN_LEN + ' ຕົວ' }));
       if (defaultPin(s)) pinBox.appendChild(el('span', 'badge-warn', 'PIN ເລີ່ມຕົ້ນ'));
       const self = s.id === state.staff;
       row.append(
@@ -1647,7 +1679,8 @@
     for (const s of c.staff) {
       if (!s.name) return 'ພະນັກງານທຸກຄົນຕ້ອງມີຊື່';
       if (cloud.on && !s._new && !s.pin) continue;              // cloud: empty = keep the current PIN
-      if (!/^\d{4}$/.test(s.pin || '')) return 'PIN ຂອງ ' + s.name + ' ຕ້ອງເປັນຕົວເລກ 4 ຕົວ';
+      const kept = !cloud.on && !s._new && (staffById(s.id) || {}).pin === s.pin;   // an older 4-digit PIN left as it is
+      if (!(new RegExp('^\\d{' + PIN_LEN + '}$').test(s.pin || '') || (kept && /^\d{4}$/.test(s.pin)))) return 'PIN ຂອງ ' + s.name + ' ຕ້ອງເປັນຕົວເລກ ' + PIN_LEN + ' ຕົວ';
     }
     if (!c.staff.some(s => s.role === 'owner')) return 'ຕ້ອງມີເຈົ້າຂອງຮ້ານຢ່າງໜ້ອຍ 1 ຄົນ';
     if (c.categories.some(k => !k.name)) return 'ໝວດທຸກໝວດຕ້ອງມີຊື່';
@@ -1744,7 +1777,7 @@
       } catch (e) {}
     }
     if (state.staff && !staffById(state.staff)) logout();
-    if (!$('#screen-login').hidden) { renderStaff(); setPinMsg(); }
+    if (!$('#screen-login').hidden) { renderStaff(); renderDots(); setPinMsg(); }
     else if (!$('#screen-pos').hidden) openPos();
     renderSync(); syncSales();
     setInterval(async () => {                                     // every 20 s: send waiting bills, check the connection

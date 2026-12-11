@@ -10,9 +10,9 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dcs-test-'));
 const { server, db } = require('./server.js');
 
 let base;
-const call = async (method, p, body, token) => {
+const call = async (method, p, body, token, headers) => {
   const r = await fetch(base + p, {
-    method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(headers || {}) },
     body: body ? JSON.stringify(body) : undefined
   });
   return { status: r.status, json: (r.headers.get('content-type') || '').includes('json') ? await r.json() : await r.text() };
@@ -40,13 +40,52 @@ test('health and public staff list (no PINs)', async () => {
   assert.ok(!('check' in r.json.staff[0]) && !('salt' in r.json.staff[0]));
 });
 
+test('PINs are 6 digits, stored as scrypt, never as plain text', async () => {
+  const rows = db.prepare('SELECT * FROM staff').all();
+  assert.ok(rows.every(r => r.pin_check.startsWith('s1$') && r.pin_len === 6 && r.is_default === 1));
+  assert.ok(!JSON.stringify(rows).includes('123456'));
+  assert.equal((await call('GET', '/api/staff')).json.staff[0].pinLen, 6);
+});
+
 test('login: wrong PIN rejected, lockout after 5, right PIN gives a token', async () => {
-  assert.equal((await call('POST', '/api/login', { staffId: 'kham', pin: '0000' })).status, 401);
-  for (let i = 0; i < 4; i++) await call('POST', '/api/login', { staffId: 'kham', pin: '0000' });
-  assert.equal((await call('POST', '/api/login', { staffId: 'kham', pin: '1234' })).status, 429);
-  const o = await call('POST', '/api/login', { staffId: 'poy', pin: '1234' });
+  assert.equal((await call('POST', '/api/login', { staffId: 'kham', pin: '000000' })).status, 401);
+  for (let i = 0; i < 4; i++) await call('POST', '/api/login', { staffId: 'kham', pin: '000000' });
+  const locked = await call('POST', '/api/login', { staffId: 'kham', pin: '123456' });
+  assert.equal(locked.status, 429); assert.equal(locked.json.wait, 30);
+  assert.equal((await call('POST', '/api/login', { staffId: 'poy', pin: '1234' })).status, 401);   // the old 4-digit default is gone
+  const o = await call('POST', '/api/login', { staffId: 'poy', pin: '123456' });
   assert.equal(o.status, 200); owner = o.json.token;
-  staff = (await call('POST', '/api/login', { staffId: 'noy', pin: '1234' })).json.token;
+  assert.equal(o.json.staff.pinLen, 6); assert.ok(o.json.staff.pinTag);
+  staff = (await call('POST', '/api/login', { staffId: 'noy', pin: '123456' })).json.token;
+});
+
+test('no device ever receives PIN hashes or salts, owner included', async () => {
+  for (const t of [owner, staff]) {
+    const st = (await call('GET', '/api/config', null, t)).json.config.staff;
+    assert.ok(st.every(x => !('check' in x) && !('salt' in x) && x.pinTag));
+  }
+});
+
+test('per-name limit: 20 wrong from many addresses locks the name, except on a signed-in iPad', async () => {
+  // a fresh name: 20 wrong guesses spread over 5 addresses (4 each, under the per-address limit)
+  db.prepare("INSERT INTO staff (id, name, role, salt, pin_check, pin_len, sort) SELECT 'brute', 'B', 'staff', salt, pin_check, pin_len, 9 FROM staff WHERE id = 'kham'").run();
+  for (let ip = 1; ip <= 5; ip++) for (let i = 0; i < 4; i++)
+    await call('POST', '/api/login', { staffId: 'brute', pin: '000000' }, null, { 'X-Forwarded-For': '10.0.0.' + ip });
+  const r = await call('POST', '/api/login', { staffId: 'brute', pin: '123456' }, null, { 'X-Forwarded-For': '10.0.0.9' });
+  assert.equal(r.status, 429);
+  assert.equal((await call('POST', '/api/login', { staffId: 'brute', pin: '123456', device: staff }, null, { 'X-Forwarded-For': '10.0.0.9' })).status, 200);
+  db.prepare("DELETE FROM staff WHERE id = 'brute'").run();
+});
+
+test('an old database: default 1234 becomes 123456, a custom 4-digit PIN keeps working and is upgraded', async () => {
+  const crypto = require('node:crypto');
+  const sha = (x) => crypto.createHash('sha256').update(x).digest('hex');
+  db.prepare("INSERT INTO staff (id, name, role, salt, pin_check, pin_len, sort) VALUES ('old4', 'O', 'staff', 'abc', ?, 4, 10)").run(sha('abc:4321'));
+  assert.equal((await call('GET', '/api/staff')).json.staff.find(x => x.id === 'old4').pinLen, 4);
+  assert.equal((await call('POST', '/api/login', { staffId: 'old4', pin: '4321' })).status, 200);
+  assert.ok(db.prepare("SELECT pin_check FROM staff WHERE id = 'old4'").get().pin_check.startsWith('s1$'));
+  assert.equal((await call('POST', '/api/login', { staffId: 'old4', pin: '4321' })).status, 200);   // still works after the upgrade
+  db.prepare("DELETE FROM staff WHERE id = 'old4'").run();
 });
 
 test('config needs login; owner sees default-PIN warning', async () => {
@@ -55,22 +94,29 @@ test('config needs login; owner sees default-PIN warning', async () => {
   assert.equal(r.json.config.shop.name, 'DuayChai Station');
   assert.equal(r.json.config.menu.length, 14);
   assert.equal(r.json.config.staff[0].isDefaultPin, true);
+  assert.equal((await call('GET', '/api/config', null, staff)).json.config.staff[0].isDefaultPin, undefined);
   assert.deepEqual(r.json.nextNo, { day: '2026-12-03', no: 1 });
 });
 
 test('only the owner can change settings; changing a PIN logs that person out', async () => {
   const cfg = (await call('GET', '/api/config', null, owner)).json.config;
   assert.equal((await call('PUT', '/api/config', { config: cfg }, staff)).status, 403);
+  const before = (await call('GET', '/api/config', null, owner)).json.config.staff.find(x => x.id === 'noy').pinTag;
   cfg.staff = cfg.staff.map(s => ({ id: s.id, name: s.name, role: s.role, pin: s.id === 'noy' ? '5678' : '' }));
+  assert.equal((await call('PUT', '/api/config', { config: cfg }, owner)).status, 400);   // 4 digits: too short now
+  cfg.staff.find(s => s.id === 'noy').pin = '567890';
   cfg.staff.push({ id: 'new1', name: 'ແກ້ວ', role: 'staff', pin: '' });
   assert.equal((await call('PUT', '/api/config', { config: cfg }, owner)).status, 400);   // new staff without PIN
-  cfg.staff[3].pin = '4321';
+  cfg.staff[3].pin = '432109';
   assert.equal((await call('PUT', '/api/config', { config: cfg }, owner)).status, 200);
   assert.equal((await call('GET', '/api/config', null, staff)).status, 401);             // noy's old session ended
-  assert.equal((await call('POST', '/api/login', { staffId: 'noy', pin: '1234' })).status, 401);
-  staff = (await call('POST', '/api/login', { staffId: 'noy', pin: '5678' })).json.token;
+  assert.equal((await call('POST', '/api/login', { staffId: 'noy', pin: '123456' })).status, 401);
+  staff = (await call('POST', '/api/login', { staffId: 'noy', pin: '567890' })).json.token;
   assert.ok(staff);
-  assert.equal((await call('POST', '/api/login', { staffId: 'new1', pin: '4321' })).status, 200);
+  const after = (await call('GET', '/api/config', null, owner)).json.config.staff;
+  assert.notEqual(after.find(x => x.id === 'noy').pinTag, before);                     // iPads drop their old offline check
+  assert.equal(after.find(x => x.id === 'noy').isDefaultPin, false);
+  assert.equal((await call('POST', '/api/login', { staffId: 'new1', pin: '432109' })).status, 200);
 });
 
 test('sales sync is idempotent; staff cannot void, owner can', async () => {

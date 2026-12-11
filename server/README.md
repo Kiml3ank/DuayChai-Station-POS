@@ -10,13 +10,17 @@ Staff who have logged in online before can still log in offline. Reports and set
 
 - **Node.js 22.13+**, no npm packages (uses the built-in `node:sqlite`).
 - One SQLite file: `data/pos.db`. Daily copies in `data/backups/` (30 days kept).
-- PINs are never stored as plain text. Logins give a 30-day token. Five wrong PINs → 30 s lock.
+- PINs are 6 digits, stored only as scrypt hashes, and the hashes never leave the server. Logins give a 30-day token.
+- Wrong PINs: 5 from one device → wait 30 s, doubling up to 15 min; 20 for one name from anywhere in 15 min → that name
+  is locked for 15 min, except on iPads already signed in. Behind Railway the real client IP is read from `X-Forwarded-For`
+  (set `TRUST_PROXY=1` behind another proxy).
+- Offline log-in uses a check each iPad makes itself (PBKDF2) for staff who logged in there before; never for owners.
 - Owners: dashboard, expenses, settings, void bills, backup. Staff: sell and print receipts.
 
 ## Try it on your computer
 
 ```bash
-npm start          # http://localhost:3000   (first start creates data/pos.db, every PIN 1234)
+npm start          # http://localhost:3000   (first start creates data/pos.db, every PIN 123456)
 npm test           # API tests on a temporary database
 ```
 

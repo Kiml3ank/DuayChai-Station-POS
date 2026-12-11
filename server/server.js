@@ -21,7 +21,9 @@ if (ON_RAILWAY && !process.env.DATA_DIR && !process.env.RAILWAY_VOLUME_MOUNT_PAT
   console.warn('WARNING: no Railway volume attached. Sales are kept on a temporary disk and are LOST on every deploy. Attach a volume at /data.');
 const TOKEN_DAYS = 30;
 const KEEP_BACKUPS = 30;
-const DEFAULT_PIN = '1234';
+const DEFAULT_PIN = '123456';
+const LEGACY_DEFAULT_PIN = '1234';        // before PINs became 6 digits
+const PIN_RE = /^\d{6}$/;
 
 /* ---------------- Database ---------------- */
 fs.mkdirSync(path.join(DATA_DIR, 'backups'), { recursive: true });
@@ -48,6 +50,11 @@ db.exec(`
     sale_id TEXT PRIMARY KEY, qr TEXT, photo TEXT, created INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS slips_qr ON slips(qr);
 `);
+{ // columns added later: PIN length (old PINs were 4 digits) and "still the default PIN"
+  const cols = new Set(db.prepare('PRAGMA table_info(staff)').all().map(c => c.name));
+  if (!cols.has('pin_len')) db.exec('ALTER TABLE staff ADD COLUMN pin_len INTEGER NOT NULL DEFAULT 4');
+  if (!cols.has('is_default')) db.exec('ALTER TABLE staff ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0');
+}
 // LaoQR slip check: the QR printed on a bank slip (BCEL One, Indochina Bank…) is unique per transfer.
 // A slip already attached to another (not voided) bill is reported as used.
 function slipUsedBy(qr, exceptSaleId) {
@@ -60,8 +67,30 @@ function slipUsedBy(qr, exceptSaleId) {
 const getKV = (k, d) => { const r = db.prepare('SELECT v FROM kv WHERE k = ?').get(k); return r ? JSON.parse(r.v) : d; };
 const setKV = (k, v) => db.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, JSON.stringify(v));
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-// The same check is computed in the browser (Web Crypto) so a signed-in iPad can also log staff in offline.
-const pinCheck = (salt, pin) => sha(salt + ':' + pin);
+/* PINs are stored as scrypt hashes ("s1$…"), a slow hash, so a copied database can't be turned back
+   into PINs quickly. Old rows hold a single SHA-256 ("legacy") and are upgraded at their next log-in.
+   The hashes never leave the server: offline log-in on an iPad uses its own check (see js/app.js). */
+const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const legacyCheck = (salt, pin) => sha(salt + ':' + pin);
+const scryptHex = (pin, salt) => new Promise((ok, bad) =>
+  crypto.scrypt(String(pin), salt, 32, SCRYPT, (e, k) => e ? bad(e) : ok(k.toString('hex'))));
+const scryptHexSync = (pin, salt) => crypto.scryptSync(String(pin), salt, 32, SCRYPT).toString('hex');
+const newSalt = () => crypto.randomBytes(16).toString('hex');
+function pinRecord(pin) {                 // → columns to store for a new PIN
+  const salt = newSalt();
+  return { salt, pin_check: 's1$' + scryptHexSync(pin, salt), pin_len: pin.length, is_default: pin === DEFAULT_PIN ? 1 : 0 };
+}
+const sameHex = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+async function verifyPin(s, pin) {
+  if (!s || typeof pin !== 'string' || !/^\d{4,6}$/.test(pin)) return false;
+  if (s.pin_check.startsWith('s1$')) return sameHex(await scryptHex(pin, s.salt), s.pin_check.slice(3));
+  if (!sameHex(legacyCheck(s.salt, pin), s.pin_check)) return false;
+  const r = pinRecord(pin);                                       // right PIN on an old hash: upgrade it now
+  db.prepare('UPDATE staff SET salt = ?, pin_check = ?, pin_len = ?, is_default = ? WHERE id = ?').run(r.salt, r.pin_check, r.pin_len, r.is_default, s.id);
+  return true;
+}
+// A tag that changes whenever someone's PIN changes, so an iPad knows to drop its offline check for them.
+const pinTag = (s) => sha('tag:' + s.salt).slice(0, 12);
 const tx = (fn) => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
 
 // First start: seed the shop from js/data.js (the same starting data the app uses).
@@ -76,20 +105,29 @@ if (!getKV('config')) {
   tx(() => {
     setKV('config', { shop: d.SHOP, categories: d.CATEGORIES, options: d.OPTIONS, shot: d.SHOT, menu: d.MENU });
     d.STAFF.forEach((s, i) => {
-      const salt = crypto.randomBytes(12).toString('hex');
-      db.prepare('INSERT INTO staff (id, name, role, salt, pin_check, sort) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(s.id, s.name, s.role || 'staff', salt, pinCheck(salt, s.pin || DEFAULT_PIN), i);
+      const r = pinRecord(PIN_RE.test(s.pin || '') ? s.pin : DEFAULT_PIN);
+      db.prepare('INSERT INTO staff (id, name, role, salt, pin_check, pin_len, is_default, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(s.id, s.name, s.role || 'staff', r.salt, r.pin_check, r.pin_len, r.is_default, i);
     });
   });
   console.log('New database created in', DATA_DIR, '- every staff PIN is', DEFAULT_PIN);
 }
 
+// Old databases: anyone still on the old default 1234 moves to the new 6-digit default.
+for (const s of db.prepare("SELECT * FROM staff WHERE pin_check NOT LIKE 's1$%'").all()) {
+  if (sameHex(legacyCheck(s.salt, LEGACY_DEFAULT_PIN), s.pin_check)) {
+    const r = pinRecord(DEFAULT_PIN);
+    db.prepare('UPDATE staff SET salt = ?, pin_check = ?, pin_len = ?, is_default = 1 WHERE id = ?').run(r.salt, r.pin_check, r.pin_len, s.id);
+  }
+}
+
 const activeStaff = () => db.prepare('SELECT * FROM staff WHERE active = 1 ORDER BY sort').all();
-function staffForClient(withChecks, owner) {
+// What devices may know about staff. Never PIN hashes or salts.
+function staffForClient(signedIn, owner) {
   return activeStaff().map(s => {
-    const o = { id: s.id, name: s.name, role: s.role };
-    if (withChecks) { o.salt = s.salt; o.check = s.pin_check; }
-    if (owner) o.isDefaultPin = s.pin_check === pinCheck(s.salt, DEFAULT_PIN);
+    const o = { id: s.id, name: s.name, role: s.role, pinLen: s.pin_len };
+    if (signedIn) o.pinTag = pinTag(s);
+    if (owner) o.isDefaultPin = !!s.is_default;
     return o;
   });
 }
@@ -113,9 +151,29 @@ function auth(req) {
   if (now - row.last_used > 36e5) db.prepare('UPDATE sessions SET last_used = ? WHERE token_hash = ?').run(now, h);
   return { id: row.staff_id, role: row.role, name: row.name };
 }
-const fails = new Map();     // ip|staff → { n, until }
-const clientIp = (req) => (req.socket.remoteAddress === '127.0.0.1' || req.socket.remoteAddress === '::1')
-  ? String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim() : req.socket.remoteAddress;
+/* Log-in limits, two layers:
+   1. per device (IP + name): 5 wrong → wait 30 s, then 1 min, 2 min … up to 15 min.
+   2. per name, from anywhere: 20 wrong in 15 min → that name is locked for 15 min, except on iPads
+      that are already signed in (they send a token they hold), so an attacker can't lock staff out.
+   With 6-digit PINs that makes guessing one person's PIN take many months. */
+const fails = new Map();       // ip|staff → { n, rounds, until }
+const nameFails = new Map();   // staff → { times: [ms…], until }
+const NAME_WINDOW = 15 * 60e3, NAME_MAX = 20, NAME_LOCK = 15 * 60e3, MAX_WAIT = 15 * 60e3;
+// Behind Railway (or Caddy) the real address is the last one the proxy added to X-Forwarded-For.
+const TRUST_PROXY = ON_RAILWAY || process.env.TRUST_PROXY === '1';
+function clientIp(req) {
+  const peer = req.socket.remoteAddress || '';
+  const local = peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1';
+  if (!TRUST_PROXY && !local) return peer;
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);
+  return xff.length ? xff[xff.length - 1] : peer;
+}
+function pruneFails() {
+  if (fails.size < 5000 && nameFails.size < 5000) return;
+  const now = Date.now();
+  for (const [k, f] of fails) if (f.until < now - MAX_WAIT) fails.delete(k);
+  for (const [k, f] of nameFails) if (f.until < now && !f.times.some(t => t > now - NAME_WINDOW)) nameFails.delete(k);
+}
 
 /* ---------------- Validation ---------------- */
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -141,7 +199,7 @@ function cleanConfig(c) {
   if (!c.staff.some(s => s.role === 'owner')) return 'at least one owner required';
   for (const s of c.staff) {
     if (!s.id || !String(s.name || '').trim() || !['owner', 'staff'].includes(s.role)) return 'bad staff';
-    if (s.pin != null && s.pin !== '' && !/^\d{4}$/.test(s.pin)) return 'PIN must be 4 digits';
+    if (s.pin != null && s.pin !== '' && !PIN_RE.test(s.pin)) return 'PIN must be 6 digits';
   }
   return '';
 }
@@ -161,21 +219,27 @@ async function api(req, res, url, send) {
   if (route === 'GET /api/staff') return send(200, { staff: staffForClient(false, false) });
 
   if (route === 'POST /api/login') {
-    const b = await body(req);
-    const key = clientIp(req) + '|' + b.staffId, f = fails.get(key) || { n: 0, until: 0 };
-    if (Date.now() < f.until) return send(429, { error: 'locked', wait: Math.ceil((f.until - Date.now()) / 1000) });
-    const s = activeStaff().find(x => x.id === b.staffId);
-    const ok = s && typeof b.pin === 'string' &&
-      crypto.timingSafeEqual(Buffer.from(pinCheck(s.salt, b.pin)), Buffer.from(s.pin_check));
-    if (!ok) {
-      f.n++; if (f.n >= 5) { f.n = 0; f.until = Date.now() + 30000; }
+    const b = await body(req), now = Date.now();
+    const staffId = String(b.staffId || '').slice(0, 80);
+    const key = clientIp(req) + '|' + staffId, f = fails.get(key) || { n: 0, rounds: 0, until: 0 };
+    const nf = nameFails.get(staffId) || { times: [], until: 0 };
+    const trusted = typeof b.device === 'string' && !!auth({ headers: { authorization: 'Bearer ' + b.device } });
+    const wait = Math.max(f.until, trusted ? 0 : nf.until) - now;
+    if (wait > 0) return send(429, { error: 'locked', wait: Math.ceil(wait / 1000) });
+    const s = activeStaff().find(x => x.id === staffId);
+    if (!(await verifyPin(s, b.pin))) {
+      f.n++;
+      if (f.n >= 5) { f.n = 0; f.rounds++; f.until = now + Math.min(30e3 * 2 ** (f.rounds - 1), MAX_WAIT); }
       fails.set(key, f);
+      nf.times = nf.times.filter(t => t > now - NAME_WINDOW); nf.times.push(now);
+      if (nf.times.length >= NAME_MAX) { nf.times = []; nf.until = now + NAME_LOCK; }
+      nameFails.set(staffId, nf); pruneFails();
       return send(401, { error: 'wrong pin' });
     }
     fails.delete(key);
     const token = crypto.randomBytes(32).toString('base64url');
     db.prepare('INSERT INTO sessions (token_hash, staff_id, created, last_used) VALUES (?, ?, ?, ?)').run(sha(token), s.id, Date.now(), Date.now());
-    return send(200, { token, staff: { id: s.id, name: s.name, role: s.role } });
+    return send(200, { token, staff: { id: s.id, name: s.name, role: s.role, pinLen: s.pin_len, pinTag: pinTag(s) } });
   }
 
   if (route === 'POST /api/logout') {
@@ -207,13 +271,13 @@ async function api(req, res, url, send) {
         if (old) {
           db.prepare('UPDATE staff SET name = ?, role = ?, sort = ?, active = 1 WHERE id = ?').run(s.name.trim(), s.role, i, s.id);
           if (s.pin) {
-            const salt = crypto.randomBytes(12).toString('hex');
-            db.prepare('UPDATE staff SET salt = ?, pin_check = ? WHERE id = ?').run(salt, pinCheck(salt, s.pin), s.id);
+            const r = pinRecord(s.pin);
+            db.prepare('UPDATE staff SET salt = ?, pin_check = ?, pin_len = ?, is_default = ? WHERE id = ?').run(r.salt, r.pin_check, r.pin_len, r.is_default, s.id);
             if (s.id !== user.id) db.prepare('DELETE FROM sessions WHERE staff_id = ?').run(s.id);   // new PIN: log that person out
           }
         } else {
-          const salt = crypto.randomBytes(12).toString('hex');
-          db.prepare('INSERT INTO staff (id, name, role, salt, pin_check, sort) VALUES (?, ?, ?, ?, ?, ?)').run(s.id, s.name.trim(), s.role, salt, pinCheck(salt, s.pin), i);
+          const r = pinRecord(s.pin);
+          db.prepare('INSERT INTO staff (id, name, role, salt, pin_check, pin_len, is_default, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(s.id, s.name.trim(), s.role, r.salt, r.pin_check, r.pin_len, r.is_default, i);
         }
       });
       for (const id of existing.keys()) if (!keep.has(id)) {          // removed staff: keep their history, block log-in
