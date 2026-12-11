@@ -1269,14 +1269,53 @@
       <hr>${rep.items.map(([k, v]) => r(v.qty + '× ' + k, kip(v.total))).join('')}
     </div>`);
   });
-  const csvCell = (v) => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  function salesCSV(list) {
-    const rows = [['date', 'time', 'order_no', 'staff', 'type', 'table_or_name', 'payment', 'item', 'options', 'qty', 'unit_price', 'line_total', 'order_total', 'vat', 'voided']];
-    list.forEach(s => s.lines.forEach(l => rows.push([s.day, timeStr(s.at), billNo(s), s.staffName, s.mode === 'dine' ? 'dine-in' : 'takeaway', s.ref, METHOD_NAME[s.method],
-      l.name, l.opts, l.qty, l.unit, l.total, s.total, s.vat, s.void ? 'yes' : ''])));
-    return '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');   // BOM so Excel shows Lao text
+  // Excel file with the slip photo in each LaoQR bill's row (a CSV can't hold pictures)
+  async function slipJpeg(sale) {
+    const sl = sale.slip; if (!sl) return null;
+    let src = sl.photo || null;
+    if (!src && sl.hasPhoto && cloud.on && isOwner()) { try { src = (await api('GET', 'slips/' + encodeURIComponent(sale.id))).photo; } catch (e) {} }
+    if (!src) return null;
+    const im = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+    if (!im) return null;
+    const k = Math.min(1, 480 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.75));
+    return blob ? { jpeg: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height } : null;
   }
-  $('#rep-csv').addEventListener('click', () => { if (rep) download('duaychai-sales_' + rep.a + '_' + rep.b + '.csv', salesCSV(rep.all), 'text/csv'); });
+  async function salesXlsx(list) {
+    const head = ['ວັນທີ', 'ເວລາ', 'ເລກບິນ', 'ພະນັກງານ', 'ປະເພດ', 'ໂຕະ / ຊື່', 'ຊຳລະດ້ວຍ', 'ລາຍການ', 'ຕົວເລືອກ', 'ຈຳນວນ', 'ລາຄາ/ໜ່ວຍ', 'ລວມລາຍການ',
+      'ລວມບິນ', 'VAT', 'ຍົກເລີກ', 'ເງິນທີ່ໄດ້ຮັບ', 'ເລກອ້າງອີງສະລິບ', 'ກວດສະລິບ', 'ຮູບສະລິບ'];
+    const PHOTO_COL = head.length - 1, BOX_W = 90, BOX_H = 130, rows = [head], images = [];
+    for (const s of list) {
+      const sl = s.slip, flag = s.method !== 'qr' ? '' : !sl ? 'ບໍ່ມີສະລິບ' : sl.dupOf ? 'ສະລິບຊ້ຳ (' + sl.dupOf + ')'
+        : sl.over ? 'ໂອນເກີນ ' + kip(sl.over) : sl.review || !sl.qr ? 'ກວດສະລິບ' : 'ສະລິບໃໝ່';
+      const pic = s.method === 'qr' ? await slipJpeg(s) : null;
+      s.lines.forEach((l, i) => {
+        const row = [s.day, timeStr(s.at), billNo(s), s.staffName, s.mode === 'dine' ? 'ກິນຢູ່ຮ້ານ' : 'ກັບບ້ານ', s.ref || '', METHOD_NAME[s.method],
+          l.name, l.opts || '', l.qty, l.unit || null, l.total];
+        row.push(...(i === 0 ? [s.total, s.vat, s.void ? 'ຍົກເລີກ' : '', s.received != null ? s.received : s.total, sl && sl.qr ? slipLabel(sl.qr) : '', flag]
+          : ['', '', '', '', '', '']));
+        if (i === 0 && pic) {
+          const k = Math.min(BOX_W / pic.w, BOX_H / pic.h);
+          images.push({ row: rows.length, col: PHOTO_COL, jpeg: pic.jpeg, w: pic.w * k, h: pic.h * k });
+          row.height = 104;                                           // points: room for the photo
+        }
+        rows.push(row);
+      });
+    }
+    const widths = [11, 7, 13, 10, 10, 10, 9, 20, 18, 7, 11, 11, 11, 9, 9, 12, 30, 14, 14];
+    return makeXlsx({ sheet: 'Sales', cols: widths.map(width => ({ width })), rows, images });
+  }
+  $('#rep-csv').addEventListener('click', async () => {
+    if (!rep) return;
+    const b = $('#rep-csv'); if (b.disabled) return; b.disabled = true; toast('ກຳລັງສ້າງໄຟລ໌ Excel…');
+    try {
+      download('duaychai-sales_' + rep.a + '_' + rep.b + '.xlsx', await salesXlsx(rep.all),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    } catch (e) { console.error(e); toast('ສ້າງໄຟລ໌ Excel ບໍ່ສຳເລັດ'); }
+    finally { b.disabled = false; }
+  });
   async function download(name, text, type) {
     const blob = new Blob([text], { type });
     if (isIOS && navigator.canShare) {                            // iPad: open the share sheet (Save to Files, Mail, LINE…)
