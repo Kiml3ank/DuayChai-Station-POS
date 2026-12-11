@@ -287,6 +287,7 @@
   function renderDots() {
     const box = $('#pin-dots'), n = pinLen();
     if (box.children.length !== n) box.innerHTML = '<i></i>'.repeat(n);
+    $('#pin-hint').textContent = 'ເລືອກຊື່ ແລ້ວໃສ່ລະຫັດ PIN ' + n + ' ຕົວ';
     $$('#pin-dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
   }
   function setPinMsg(err) {

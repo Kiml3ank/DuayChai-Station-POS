@@ -1,7 +1,7 @@
 /* DuayChai Station POS: offline support.
    Keeps the app files (and the Lao font) on the iPad so the POS opens without internet.
    Bump VERSION whenever you change a file, so iPads pick up the new version. */
-const VERSION = 'dcs-v48';
+const VERSION = 'dcs-v49';
 const FILES = [
   './', 'index.html', 'css/app.css', 'js/data.js', 'js/art.js', 'js/app.js', 'js/vendor/jsQR.js', 'manifest.webmanifest',
   'assets/logo.png', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/apple-touch-icon.png'
@@ -29,11 +29,12 @@ self.addEventListener('fetch', (e) => {
   // or when the shop Wi-Fi takes longer than 3 seconds.
   const cached = () => caches.match(req, { ignoreSearch: true })
     .then(hit => hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined));
+  // An error answer (e.g. 502 while the server restarts) counts as "no network": use the saved copy instead,
+  // so a deploy can't leave the logo or a script missing on the iPad.
   const net = fetch(req).then(res => {
-    if (res.ok || res.type === 'opaque') {
-      const copy = res.clone();
-      caches.open(VERSION).then(c => c.put(req, copy));
-    }
+    if (!(res.ok || res.type === 'opaque')) return cached().then(hit => hit || res);
+    const copy = res.clone();
+    caches.open(VERSION).then(c => c.put(req, copy));
     return res;
   });
   const slow = new Promise(r => setTimeout(r, 3000)).then(cached);
