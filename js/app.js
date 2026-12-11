@@ -649,14 +649,14 @@
   function syncConfirm() {
     const m = state.method, b = $('#confirm-pay');
     if (m === 'cash') b.disabled = (+state.cash || 0) < orderTotal();
-    else if (m === 'qr' && slipNeeded()) b.disabled = !(slip && (slip.status === 'ok' || slip.status === 'override'));
+    else if (m === 'qr' && slipNeeded()) b.disabled = !(slip && (slip.status === 'ok' || slip.status === 'override') && slip.paid >= orderTotal());
     else b.disabled = false;
   }
 
   /* ---- LaoQR slip check: photo of the customer's transfer slip; the QR on the slip is read from the photo
      and may be used on one bill only (BCEL One "One proof", Indochina Bank and other Lao bank slips). ---- */
   let slip = null, slipSeq = 0;                                   // { qr, photo, status: reading|ok|noqr|dup|override, usedBy }
-  function resetSlip() { slip = null; slipSeq++; $('#slip-input').value = ''; renderSlip(); }
+  function resetSlip() { slip = null; slipSeq++; $('#slip-input').value = ''; $('#amt-input').value = ''; renderSlip(); }
   function renderSlip() {
     $('#slip-step').hidden = !slipNeeded();
     $('#slip-btn').hidden = !!slip; $('#slip-result').hidden = !slip;
@@ -664,15 +664,41 @@
       const st = $('#slip-status'), dt = $('#slip-detail'), box = $('#slip-result');
       $('#slip-thumb').src = slip.photo || '';
       box.className = 'slip-result ' + slip.status;
-      st.textContent = { reading: 'ກຳລັງອ່ານ QR…', ok: '✓ ສະລິບຖືກຕ້ອງ', noqr: 'ບໍ່ພົບ QR ໃນຮູບ', dup: 'ສະລິບນີ້ໃຊ້ແລ້ວ', override: 'ບັນທຶກໂດຍບໍ່ມີ QR' }[slip.status];
-      dt.textContent = slip.status === 'ok' ? slipLabel(slip.qr) + ' · ກວດຍອດໃນຮູບ = ' + kip(orderTotal())
+      st.textContent = { reading: 'ກຳລັງອ່ານ QR…', ok: '✓ ສະລິບໃໝ່, ບໍ່ຊ້ຳ', noqr: 'ບໍ່ພົບ QR ໃນຮູບ', dup: 'ສະລິບນີ້ໃຊ້ແລ້ວ', override: 'ບັນທຶກໂດຍບໍ່ມີ QR' }[slip.status];
+      dt.textContent = slip.status === 'ok' ? slipLabel(slip.qr)
         : slip.status === 'noqr' ? 'ຖ່າຍໃໝ່ໃຫ້ເຫັນ QR ຊັດໆ ເຕັມກອບ'
         : slip.status === 'dup' ? 'ໃຊ້ໃນບິນ ' + slip.usedBy + ' ແລ້ວ: ຢ່າຮັບສະລິບນີ້'
         : slip.status === 'override' ? 'ເຈົ້າຂອງຮ້ານຈະເຫັນບິນນີ້ເພື່ອກວດ' : '';
       $('#slip-override').hidden = slip.status !== 'noqr';
     }
+    renderSlipAmount();
     syncConfirm();
   }
+  // The slip QR carries no amount, so the cashier confirms the amount on the slip before the sale can finish.
+  // slip.amt: null (not answered) | 'yes' | 'no'; slip.paid: the amount on the slip.
+  function renderSlipAmount() {
+    const box = $('#slip-amt'), show = !!slip && (slip.status === 'ok' || slip.status === 'override');
+    box.hidden = !show; if (!show) return;
+    const total = orderTotal();
+    $('#slip-amt-q').textContent = 'ຍອດໃນສະລິບ ' + kip(total) + ' ແມ່ນບໍ?';
+    $('#amt-yes').setAttribute('aria-pressed', slip.amt === 'yes');
+    $('#amt-no').setAttribute('aria-pressed', slip.amt === 'no');
+    $('#amt-other').hidden = slip.amt !== 'no';
+    const msg = $('#amt-msg'); msg.className = ''; msg.textContent = '';
+    if (slip.amt === 'no' && slip.paid > 0) {
+      if (slip.paid < total) { msg.className = 'bad'; msg.textContent = 'ຂາດ ' + kip(total - slip.paid) + ': ໃຫ້ລູກຄ້າໂອນເພີ່ມ ຫຼື ຊຳລະແບບອື່ນ'; }
+      else if (slip.paid > total) { msg.className = 'over'; msg.textContent = 'ໂອນເກີນ ' + kip(slip.paid - total) + ': ເຈົ້າຂອງຮ້ານຈະເຫັນບິນນີ້'; }
+      else msg.textContent = 'ຍອດກົງກັນ';
+    }
+  }
+  $('#amt-yes').addEventListener('click', () => { if (!slip) return; slip.amt = 'yes'; slip.paid = orderTotal(); renderSlip(); });
+  $('#amt-no').addEventListener('click', () => {
+    if (!slip) return; slip.amt = 'no'; slip.paid = toInt($('#amt-input').value) || 0; renderSlip(); $('#amt-input').focus();
+  });
+  $('#amt-input').addEventListener('input', (e) => {
+    if (!slip) return; const n = toInt(e.target.value);
+    e.target.value = n ? n.toLocaleString('en-US') : ''; slip.paid = n; renderSlipAmount(); syncConfirm();
+  });
   const shortRef = (qr) => qr.length > 34 ? qr.slice(0, 16) + '…' + qr.slice(-12) : qr;
   // What the slip QR says. BCEL One "One proof" uses EMV tag-length-value: tag 33 holds BCEL, the ticket
   // and the bill number. Indochina Bank's QR is the reference number itself (IB…).
@@ -721,7 +747,7 @@
     await new Promise(r => setTimeout(r, 30));                    // let "reading" show before the work
     const qr = findQR(im);
     if (my !== slipSeq) return;
-    slip = { photo, qr, status: qr ? 'ok' : 'noqr' };
+    slip = { photo, qr, status: qr ? 'ok' : 'noqr', amt: null, paid: 0 }; $('#amt-input').value = '';
     if (qr) {
       const usedBy = await slipUsedBy(qr);
       if (my !== slipSeq) return;
@@ -748,7 +774,7 @@
     if (btn.disabled || !state.lines.length) return;
     btn.disabled = true;                                           // no double charge on a double tap
     const s = me(), total = orderTotal(), now = Date.now();
-    const got = state.method === 'cash' ? (+state.cash || 0) : total;
+    const got = state.method === 'cash' ? (+state.cash || 0) : state.method === 'qr' && slip && slip.paid > 0 ? slip.paid : total;
     const sale = {
       id: dayKey(new Date(now)) + '-' + todaySeq() + '-' + now,
       no: todaySeq(), code: nextCode(), at: now, day: dayKey(new Date(now)),
@@ -757,7 +783,10 @@
       count: orderCount(), total, vat: vatOf(total), vatRate: cfg.shop.vatRate,
       method: state.method, received: got, change: got - total, void: false, synced: false
     };
-    if (state.method === 'qr' && slip && slip.photo) sale.slip = { qr: slip.qr || null, photo: slip.photo, review: slip.status !== 'ok' };
+    if (state.method === 'qr' && slip && slip.photo) {
+      sale.slip = { qr: slip.qr || null, photo: slip.photo, paid: got, review: slip.status !== 'ok' || got !== total };
+      if (got > total) sale.slip.over = got - total;
+    }
     let saved = true;
     try { await db.put(sale); } catch (e) { saved = false; console.error(e); }
     lastSale = sale;
@@ -785,7 +814,7 @@
     Promise.all(imgs.map(i => new Promise(r => { i.onload = i.onerror = r; }))).then(() => setTimeout(() => window.print(), 60));
   }
   function receiptHTML(sale, copy) {
-    const sh = cfg.shop, vr = Math.round((sale.vatRate != null ? sale.vatRate : sh.vatRate) * 100);
+    const sh = cfg.shop;
     const row = (a, b, cls) => `<div class="rc-r${cls ? ' ' + cls : ''}"><span>${a}</span><span>${b}</span></div>`;
     const items = sale.lines.map(l => `<div class="rc-item">
         <div class="rc-r"><span><b class="rc-q">${l.qty}×</b> ${esc(l.name)}</span><span>${kip(l.total)}</span></div>
@@ -809,7 +838,6 @@
       <div class="rc-items">${items}</div>
       <div class="rc-total">${row('ລວມທັງໝົດ', kip(sale.total))}</div>
       <div class="rc-pay">
-        ${row('ລວມ VAT ' + vr + '% ແລ້ວ', kip(sale.vat), 'soft')}
         ${row('ຊຳລະດ້ວຍ ' + METHOD_NAME[sale.method], kip(sale.received))}
         ${sale.method === 'cash' ? row('ເງິນທອນ', kip(sale.change)) : ''}
       </div>
@@ -877,7 +905,7 @@
       if (waiting.has(sale.id)) tags.appendChild(el('span', 'tag wait', 'ລໍຖ້າສົ່ງ'));
       tags.appendChild(el('span', 'tag', sale.void ? 'ຍົກເລີກ' : METHOD_NAME[sale.method]));
       if (sale.method === 'qr' && !sale.void) {
-        const sl = sale.slip, flag = !sl ? ['warn', 'ບໍ່ມີສະລິບ'] : sl.dupOf ? ['bad', 'ສະລິບຊ້ຳ'] : sl.review || !sl.qr ? ['warn', 'ກວດສະລິບ'] : ['good', '✓ ສະລິບ'];
+        const sl = sale.slip, flag = !sl ? ['warn', 'ບໍ່ມີສະລິບ'] : sl.dupOf ? ['bad', 'ສະລິບຊ້ຳ'] : sl.over ? ['warn', 'ໂອນເກີນ ' + kip(sl.over)] : sl.review || !sl.qr ? ['warn', 'ກວດສະລິບ'] : ['good', '✓ ສະລິບ'];
         tags.appendChild(el('span', 'tag slip-tag ' + flag[0], flag[1]));
       }
       sm.append(el('b', '', billNo(sale)), el('span', 'muted', timeStr(sale.at)), el('span', 'grow', sale.staffName + ' · ' + whereText(sale.mode, sale.ref)),
