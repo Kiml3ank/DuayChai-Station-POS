@@ -2,7 +2,8 @@
    Serves the web app and an API backed by SQLite (Node's built-in node:sqlite, no npm packages).
    Requires Node.js 22.13 or newer.  Start:  node server/server.js
    Env: PORT (3000), HOST (127.0.0.1: put Caddy/nginx in front for HTTPS), DATA_DIR (./data),
-        TZ (set to Asia/Vientiane so "today" matches the shop). */
+        TZ (set to Asia/Vientiane so "today" matches the shop).
+   On Railway: HOST defaults to 0.0.0.0 and DATA_DIR to the attached volume. */
 'use strict';
 const http = require('node:http');
 const fs = require('node:fs');
@@ -12,9 +13,12 @@ const vm = require('node:vm');
 const { DatabaseSync } = require('node:sqlite');
 
 const ROOT = path.resolve(__dirname, '..');
-const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
+const ON_RAILWAY = !!process.env.RAILWAY_ENVIRONMENT;
+const DATA_DIR = path.resolve(process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(ROOT, 'data'));
 const PORT = +process.env.PORT || 3000;
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || (ON_RAILWAY ? '0.0.0.0' : '127.0.0.1');
+if (ON_RAILWAY && !process.env.DATA_DIR && !process.env.RAILWAY_VOLUME_MOUNT_PATH)
+  console.warn('WARNING: no Railway volume attached. Sales are kept on a temporary disk and are LOST on every deploy. Attach a volume at /data.');
 const TOKEN_DAYS = 30;
 const KEEP_BACKUPS = 30;
 const DEFAULT_PIN = '1234';

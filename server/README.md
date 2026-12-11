@@ -20,7 +20,35 @@ npm start          # http://localhost:3000   (first start creates data/pos.db, e
 npm test           # API tests on a temporary database
 ```
 
-## Put it on a VPS (Ubuntu 24.04, ~$5/month)
+## Put it on Railway (recommended, ~$5/month, no server to look after)
+
+Railway runs `server.js` for you: HTTPS, restarts and updates are handled. The settings are in
+[`railway.json`](../railway.json). The database lives on a Railway **volume**, a disk that is kept
+between deploys. Without a volume every sale is lost on the next deploy.
+
+1. Sign up at [railway.com](https://railway.com) with GitHub and choose the **Hobby** plan.
+2. **New Project → Deploy from GitHub repo →** pick `DuayChai-Station-POS`.
+3. Open the service → **Variables** → add `TZ` = `Asia/Vientiane` (so "today" and bill numbers follow Lao time).
+4. Right-click the service (or press ⌘K / Ctrl K) → **Attach volume** → mount path `/data`.
+   The server finds the volume by itself; you do not need to set `DATA_DIR`.
+5. **Settings → Networking → Generate Domain** (gives `something.up.railway.app`), or **Custom Domain**
+   for `pos.yourshop.com` and add the CNAME record Railway shows you.
+6. Wait for the deploy to turn green, then open `https://<your domain>/api/health`: it should show `{"ok":true,…}`.
+   The deploy log should say `data: /data`. If it shows a WARNING about no volume, do step 4.
+
+Open the address on the iPad → Share → Add to Home Screen. Log in as the owner and **change every PIN** right away.
+
+**Updates:** every push to `main` on GitHub deploys by itself. Bump `VERSION` in `sw.js` with each release.
+The app is offline for about a minute during a deploy; iPads queue bills meanwhile and send them after.
+
+**Backups on Railway:**
+- Daily copies are still written to `/data/backups/` on the volume (30 kept).
+- Turn on the volume's own backups: open the volume → **Backups** → schedule daily or weekly.
+- Keep a copy off Railway too: owner → **ຕັ້ງຄ່າ → ດາວໂຫຼດໄຟລ໌ສຳຮອງ** once a week.
+
+**Logs:** the service's **Deployments → View logs**.
+
+## Or put it on your own VPS (Ubuntu 24.04, ~$5/month)
 
 You need: a small VPS (DigitalOcean, Vultr, Linode, Hetzner…; pick Singapore for Laos) and a
 domain or subdomain, e.g. `pos.yourshop.com`, with an **A record** pointing to the VPS IP.

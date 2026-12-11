@@ -48,7 +48,7 @@ Receipts print through the iPad print dialog (AirPrint), on 58 mm, 80 mm or A4 p
 
 ## Where the data lives
 
-- **With the server (recommended):** run [`server/`](server/README.md) on a VPS (Node.js + SQLite, setup guide included) and open the app from its address. Everything is stored in the cloud database; the iPad only queues bills while offline and sends them when the internet is back. The header shows the connection: ● connected, ○ offline, ⟳ sending.
+- **With the server (recommended):** run [`server/`](server/README.md) on Railway or a VPS (Node.js + SQLite, setup guides included) and open the app from its address. Everything is stored in the cloud database; the iPad only queues bills while offline and sends them when the internet is back. The header shows the connection: ● connected, ○ offline, ⟳ sending.
 - **Without a server** (e.g. GitHub Pages): everything stays on that one iPad. Back up every week in Settings → **ດາວໂຫຼດໄຟລ໌ສຳຮອງ**.
 
 ## Tech
