@@ -192,22 +192,34 @@
   <div class="paper" id="done-receipt" role="document" aria-label="ໃບບິນ"></div>
 </section>
 
-<!-- ============ OWNER AREA: sidebar + pages ============ -->
+<!-- ============ OWNER AREA: home grid + pages ============ -->
 <section class="screen admin" id="screen-admin" hidden>
-  <aside class="admin-side" aria-label="ຈັດການຮ້ານ">
-    <img class="admin-logo" src="assets/logo.png" alt="DuayChai Station">
-    <nav class="admin-nav" id="admin-nav">
-      <button type="button" data-tab="report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>ພາບລວມ</span></button>
-      <button type="button" data-tab="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg><span>ອໍເດີ</span></button>
-      <button type="button" data-tab="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M11 3v3M14 3v3"/></svg><span>ເມນູ ແລະ ລາຄາ</span></button>
-      <button type="button" data-tab="staff"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg><span>ພະນັກງານ</span></button>
-      <button type="button" data-tab="expenses"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>ລາຍຈ່າຍ</span></button>
-      <button type="button" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span>ຕັ້ງຄ່າ</span></button>
-    </nav>
-    <button type="button" class="admin-exit" id="admin-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>ກັບໄປໜ້າຂາຍ</span></button>
-  </aside>
   <div class="admin-main">
-  <header class="admin-head">
+  <div class="admin-panel home" id="tab-home" hidden>
+    <header class="home-head">
+      <img class="home-logo" src="assets/logo.png" alt="DuayChai Station">
+      <button type="button" class="pill-btn plain" id="admin-back"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>ກັບໄປໜ້າຂາຍ</button>
+    </header>
+    <div>
+      <h1 class="h-lao">ຈັດການຮ້ານ</h1>
+      <p class="muted small" id="home-date"></p>
+    </div>
+    <div class="home-strip" id="home-strip" aria-live="polite">
+      <div class="stat"><span class="stat-label">ຍອດຂາຍມື້ນີ້</span><span class="stat-value num" data-strip="total">—</span></div>
+      <div class="stat"><span class="stat-label">ບິນມື້ນີ້</span><span class="stat-value num" data-strip="bills">—</span></div>
+      <div class="stat"><span class="stat-label">ກຳໄລມື້ນີ້</span><span class="stat-value num" data-strip="profit">—</span></div>
+    </div>
+    <nav class="home-grid" id="home-grid" aria-label="ຈັດການຮ້ານ">
+      <button type="button" class="tile" data-tab="report"><span class="tile-ic t-coffee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="tile-name">ພາບລວມ</span><span class="tile-badge"></span></button>
+      <button type="button" class="tile" data-tab="orders"><span class="tile-ic t-clay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg></span><span class="tile-name">ອໍເດີ</span><span class="tile-badge" data-badge="orders"></span></button>
+      <button type="button" class="tile" data-tab="menu"><span class="tile-ic t-sage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M11 3v3M14 3v3"/></svg></span><span class="tile-name">ເມນູ ແລະ ລາຄາ</span><span class="tile-badge"></span></button>
+      <button type="button" class="tile" data-tab="staff"><span class="tile-ic t-slate"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg></span><span class="tile-name">ພະນັກງານ</span><span class="tile-badge"></span></button>
+      <button type="button" class="tile" data-tab="expenses"><span class="tile-ic t-sand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span><span class="tile-name">ລາຍຈ່າຍ</span><span class="tile-badge" data-badge="expenses"></span></button>
+      <button type="button" class="tile" data-tab="settings"><span class="tile-ic t-charcoal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></span><span class="tile-name">ຕັ້ງຄ່າ</span><span class="tile-badge"></span></button>
+    </nav>
+  </div>
+  <header class="admin-head" id="admin-head">
+    <button type="button" class="pill-btn plain" id="admin-home"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>ໜ້າຫຼັກ</button>
     <div><h1 class="h-lao" id="admin-title">ພາບລວມ</h1><p class="muted small" id="admin-sub"></p></div>
   </header>
 
