@@ -849,8 +849,9 @@
   /* ================= MANAGE SCREEN ================= */
   let adminTab = 'report', sd = null, sdQR = null, dirty = false, leaveArmed = false;
   $('#manage').addEventListener('click', openAdmin);
-  // owner area: one sidebar, one page at a time. Menu, Staff and Settings share one unsaved draft and save bar.
+  // owner area: a home grid of tiles, one page at a time. Menu, Staff and Settings share one unsaved draft and save bar.
   const PAGES = {
+    home:     { title: 'ຈັດການຮ້ານ', sub: '' },
     report:   { title: 'ພາບລວມ', sub: 'ຍອດຂາຍ, ລາຍຈ່າຍ ແລະ ກຳໄລ' },
     orders:   { title: 'ອໍເດີ', sub: 'ບິນທັງໝົດຂອງມື້ທີ່ເລືອກ: ພິມຄືນ ຫຼື ຍົກເລີກ' },
     menu:     { title: 'ເມນູ ແລະ ລາຄາ', sub: 'ໝວດ, ເຄື່ອງດື່ມ, ລາຄາ ແລະ ຕົວເລືອກເພີ່ມ', panel: 'settings', sections: ['cats', 'menu', 'prices'] },
@@ -863,27 +864,53 @@
     closeOrderSheet();
     $('#orders-day').value = dayKey(); $('#orders-day').max = dayKey();
     sd = null; dirty = false; leaveArmed = false; syncSaveBar();
-    setTab(PAGES[adminTab] ? adminTab : 'report');
+    setTab('home');
     show('admin');
   }
   function setTab(t) {
     adminTab = t;
     const page = PAGES[t], panel = page.panel || t;
-    $$('#admin-nav button').forEach(b => { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    ['orders', 'report', 'settings', 'expenses'].forEach(x => { $('#tab-' + x).hidden = x !== panel; });
+    ['home', 'orders', 'report', 'settings', 'expenses'].forEach(x => { $('#tab-' + x).hidden = x !== panel; });
+    $('#admin-head').hidden = t === 'home';
     $('#admin-title').textContent = page.title;
     $('#admin-sub').textContent = page.sub;
     window.scrollTo(0, 0);
+    if (t === 'home') renderHome();
     if (t === 'orders') renderOrders();
     if (t === 'report') { if (!$('#rep-from').value) setRange('today'); else renderReport(); }
     if (t === 'expenses') { if (!$('#exp-month').value) $('#exp-month').value = dayKey().slice(0, 7); renderExpenses(); }
     if (panel === 'settings') { if (!sd) { sd = clone(cfg); sdQR = shopQR; } renderSettings(); }
   }
-  $$('#admin-nav button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-  $('#admin-back').addEventListener('click', () => {
+  $$('#home-grid .tile').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  // leaving a page with unsaved menu/staff/settings changes: the first tap warns, the second drops the draft
+  function leaveSection(go) {
     if (dirty && !leaveArmed) { leaveArmed = true; toast('ຍັງບໍ່ໄດ້ບັນທຶກການຕັ້ງຄ່າ: ກົດອີກຄັ້ງເພື່ອອອກໂດຍບໍ່ບັນທຶກ'); return; }
-    sd = null; dirty = false; openPos();
-  });
+    sd = null; dirty = false; leaveArmed = false; syncSaveBar(); go();
+  }
+  $('#admin-home').addEventListener('click', () => leaveSection(() => setTab('home')));
+  $('#admin-back').addEventListener('click', () => leaveSection(openPos));
+
+  /* ---- Home: today's numbers and tile badges ---- */
+  const LAO_DAYS = ['ວັນອາທິດ', 'ວັນຈັນ', 'ວັນອັງຄານ', 'ວັນພຸດ', 'ວັນພະຫັດ', 'ວັນສຸກ', 'ວັນເສົາ'];
+  const LAO_MONTHS = ['ມັງກອນ', 'ກຸມພາ', 'ມີນາ', 'ເມສາ', 'ພຶດສະພາ', 'ມິຖຸນາ', 'ກໍລະກົດ', 'ສິງຫາ', 'ກັນຍາ', 'ຕຸລາ', 'ພະຈິກ', 'ທັນວາ'];
+  let homeSeq = 0;
+  async function renderHome() {
+    const now = new Date(), today = dayKey(), seq = ++homeSeq;
+    $('#home-date').textContent = LAO_DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + LAO_MONTHS[now.getMonth()] + ' ' + now.getFullYear();
+    const strip = (k, v) => { $('#home-strip [data-strip="' + k + '"]').textContent = v; };
+    const badge = (k, text, label) => { const b = $('#home-grid [data-badge="' + k + '"]'); b.textContent = text; if (label) b.setAttribute('aria-label', label); else b.removeAttribute('aria-label'); };
+    const sumExp = (a, b) => loadExpenses(a, b).then(l => l.reduce((t, e) => t + e.amount, 0)).catch(() => null);
+    const [sales, dayExp, monthExp] = await Promise.all([
+      loadSales(today, today).then(r => summarize(r.sales)).catch(() => null),
+      sumExp(today, today), sumExp(today.slice(0, 8) + '01', today)
+    ]);
+    if (seq !== homeSeq) return;                                    // opened again meanwhile
+    strip('total', sales ? kip(sales.total) : '—');
+    strip('bills', sales ? String(sales.sales.length) : '—');
+    strip('profit', sales && dayExp != null ? kip(sales.total - sales.vat - dayExp) : '—');
+    if (sales) badge('orders', sales.sales.length + ' ບິນມື້ນີ້', 'ມື້ນີ້ ' + sales.sales.length + ' ບິນ'); else badge('orders', '');
+    if (monthExp != null) badge('expenses', kip(monthExp) + ' ເດືອນນີ້', 'ລາຍຈ່າຍເດືອນນີ້ ' + kip(monthExp)); else badge('expenses', '');
+  }
 
   /* ---- Orders: list one day, reprint, void (owner) ---- */
   $('#orders-day').addEventListener('change', renderOrders);
