@@ -598,6 +598,7 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
   .head-logo{display:block;width:52px}
   .search{order:3;flex:1 1 100%;width:auto}
   .pill-btn{order:2}
+  .admin-head .pill-btn{order:0}
   .head-title .h-serif{white-space:nowrap}
   .chip-cats{display:flex;gap:8px;overflow-x:auto;padding:4px 14px 10px;scrollbar-width:none}
   .chip-cats::-webkit-scrollbar{display:none}

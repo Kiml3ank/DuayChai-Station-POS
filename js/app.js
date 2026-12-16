@@ -900,8 +900,10 @@
     const strip = (k, v) => { $('#home-strip [data-strip="' + k + '"]').textContent = v; };
     const badge = (k, text, label) => { const b = $('#home-grid [data-badge="' + k + '"]'); b.textContent = text; if (label) b.setAttribute('aria-label', label); else b.removeAttribute('aria-label'); };
     const sumExp = (a, b) => loadExpenses(a, b).then(l => l.reduce((t, e) => t + e.amount, 0)).catch(() => null);
+    ['total', 'bills', 'profit'].forEach(k => strip(k, '—')); badge('orders', ''); badge('expenses', '');   // no stale numbers while loading
     const [sales, dayExp, monthExp] = await Promise.all([
-      loadSales(today, today).then(r => summarize(r.sales)).catch(() => null),
+      // offline, this iPad only has its own bills: a partial "today" total would mislead, so show "—"
+      loadSales(today, today).then(r => r.live ? summarize(r.sales) : null).catch(() => null),
       sumExp(today, today), sumExp(today.slice(0, 8) + '01', today)
     ]);
     if (seq !== homeSeq) return;                                    // opened again meanwhile
