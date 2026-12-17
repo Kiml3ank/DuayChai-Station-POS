@@ -28,6 +28,22 @@
   const dateStr = (t) => { const d = new Date(t); return pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear(); };
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  // Fields that bring up the on-screen keyboard (not buttons, checkboxes, file pickers or date/month pickers).
+  const NO_KEYBOARD = /^(button|submit|reset|checkbox|radio|file|range|color|date|month|time|datetime-local|week|image|hidden)$/;
+  const isTypingField = (n) => !!n && (n.tagName === 'TEXTAREA' || n.isContentEditable || (n.tagName === 'INPUT' && !NO_KEYBOARD.test(n.type)));
+
+  // iPad keeps the keyboard up when you tap anything that is not a text field. Close it the way a native app does:
+  // tapping outside the field, or pressing return in a one-line field, takes the focus away.
+  document.addEventListener('pointerdown', (e) => {
+    const a = document.activeElement;
+    if (!isTypingField(a) || a === e.target || a.contains(e.target)) return;
+    const t = e.target.closest ? e.target.closest('input, textarea, select, label, [contenteditable]') : null;
+    if (t && (isTypingField(t) || t.tagName === 'SELECT' || t.tagName === 'LABEL')) return;   // moving to another field: let it take focus
+    a.blur();
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing && e.target.tagName === 'INPUT' && isTypingField(e.target)) e.target.blur();
+  });
 
   /* ---------------- Shop config (editable in Settings, saved on this device) ---------------- */
   const DEFAULT_PIN = '123456';
@@ -520,7 +536,11 @@
     $('#qty').textContent = draft.qty;
     $('#sheet-add').textContent = (editingKey ? 'ອັບເດດ' : 'ເພີ່ມ') + ' · ' + kip(unitPrice(draft) * draft.qty);
   }
-  function closeSheet() { $('#sheet').hidden = true; $('#sheet-scrim').hidden = true; draft = null; if (lastFocus) lastFocus.focus(); }
+  function closeSheet() {
+    $('#sheet').hidden = true; $('#sheet-scrim').hidden = true; draft = null;
+    // Give focus back for keyboard users, but never to a text field: on iPad that pops the keyboard up again.
+    if (lastFocus && !isTypingField(lastFocus)) lastFocus.focus();
+  }
   $('#qty-minus').addEventListener('click', () => { draft.qty = Math.max(1, draft.qty - 1); syncSheet(); });
   $('#qty-plus').addEventListener('click', () => { draft.qty = Math.min(99, draft.qty + 1); syncSheet(); });
   $('#sheet-close').addEventListener('click', closeSheet);
