@@ -36,7 +36,8 @@ const CATEGORIES = [
   { id: 'special',  name: 'ເມນູພິເສດ' }
 ];
 
-/* Option groups. "add" is the extra cost in kip. The first choice is the default. */
+/* Option groups. "add" is the extra cost in kip. The first choice is the default.
+   The shop sells one cup size (16 oz), so no drink offers "size"; the group stays for the owner. */
 const OPTIONS = {
   temp:  { label: 'ອຸນຫະພູມ', choices: [
            { id: 'hot',   name: 'ຮ້ອນ',  add: 0 },
@@ -62,20 +63,20 @@ const SHOT = { label: 'ເພີ່ມຊັອດ', price: 8000, max: 3 };
 /* Drinks. opts = which option groups the drink offers; shot = extra espresso shots allowed. */
 const MENU = [
   { id: 'espresso',   cat: 'espresso', name: 'ເອັສເປຣັສໂຊ', desc: 'ດັບເບິນຊັອດ, ເບລນຂອງຮ້ານ',  price: 20000, opts: ['temp', 'sweet'], shot: true },
-  { id: 'americano',  cat: 'espresso', name: 'ອາເມລິກາໂນ',  desc: 'ເອັສເປຣັສໂຊ, ນ້ຳຮ້ອນ',      price: 25000, opts: ['temp', 'size', 'sweet'], shot: true },
-  { id: 'latte',      cat: 'espresso', name: 'ລາເຕ້',        desc: 'ເອັສເປຣັສໂຊ, ນົມສົດ',       price: 30000, opts: ['temp', 'size', 'sweet', 'milk'], shot: true },
-  { id: 'cappuccino', cat: 'espresso', name: 'ຄາປູຊິໂນ',     desc: 'ນົມ ແລະ ຟອງນົມເທົ່າກັນ',     price: 30000, opts: ['temp', 'size', 'sweet', 'milk'], shot: true },
-  { id: 'flatwhite',  cat: 'espresso', name: 'ແຟລັດໄວທ໌',    desc: 'ຣິສເຕຣັດໂຕ, ນົມນຸ້ມ',        price: 32000, opts: ['temp', 'size', 'sweet', 'milk'], shot: true },
-  { id: 'mocha',      cat: 'espresso', name: 'ມອກຄ່າ',        desc: 'ເອັສເປຣັສໂຊ, ໂກໂກ້, ນົມ',   price: 35000, opts: ['temp', 'size', 'sweet', 'milk'], shot: true },
+  { id: 'americano',  cat: 'espresso', name: 'ອາເມລິກາໂນ',  desc: 'ເອັສເປຣັສໂຊ, ນ້ຳຮ້ອນ',      price: 25000, opts: ['temp', 'sweet'], shot: true },
+  { id: 'latte',      cat: 'espresso', name: 'ລາເຕ້',        desc: 'ເອັສເປຣັສໂຊ, ນົມສົດ',       price: 30000, opts: ['temp', 'sweet', 'milk'], shot: true },
+  { id: 'cappuccino', cat: 'espresso', name: 'ຄາປູຊິໂນ',     desc: 'ນົມ ແລະ ຟອງນົມເທົ່າກັນ',     price: 30000, opts: ['temp', 'sweet', 'milk'], shot: true },
+  { id: 'flatwhite',  cat: 'espresso', name: 'ແຟລັດໄວທ໌',    desc: 'ຣິສເຕຣັດໂຕ, ນົມນຸ້ມ',        price: 32000, opts: ['temp', 'sweet', 'milk'], shot: true },
+  { id: 'mocha',      cat: 'espresso', name: 'ມອກຄ່າ',        desc: 'ເອັສເປຣັສໂຊ, ໂກໂກ້, ນົມ',   price: 35000, opts: ['temp', 'sweet', 'milk'], shot: true },
   { id: 'drip',       cat: 'slowbar',  name: 'ກາເຟດຣິບ',     desc: 'ພູພຽງບໍລະເວນ',              price: 40000, opts: ['temp', 'sweet'] },
-  { id: 'coldbrew',   cat: 'slowbar',  name: 'ໂຄລດບຣູ',      desc: 'ສະກັດເຢັນ 18 ຊົ່ວໂມງ',       price: 35000, opts: ['size', 'sweet'] },
+  { id: 'coldbrew',   cat: 'slowbar',  name: 'ໂຄລດບຣູ',      desc: 'ສະກັດເຢັນ 18 ຊົ່ວໂມງ',       price: 35000, opts: ['sweet'] },
   { id: 'dirty',      cat: 'slowbar',  name: 'ເດີຕີ້',         desc: 'ຣິສເຕຣັດໂຕ ເທໃສ່ນົມເຢັນ',   price: 35000, opts: ['sweet', 'milk'], shot: true },
   // Tea and specials: sample items (the guide shows ຊານົມ; add your real ones here)
-  { id: 'milktea',    cat: 'tea',      name: 'ຊານົມ',        desc: 'ຊາແດງ, ນົມສົດ',             price: 22000, opts: ['temp', 'size', 'sweet', 'milk'] },
-  { id: 'matcha',     cat: 'tea',      name: 'ຊາຂຽວນົມ',     desc: 'ມັດຊະ, ນົມສົດ',             price: 28000, opts: ['temp', 'size', 'sweet', 'milk'] },
-  { id: 'lemontea',   cat: 'tea',      name: 'ຊາມະນາວ',      desc: 'ຊາດຳ, ມະນາວສົດ',            price: 20000, opts: ['temp', 'size', 'sweet'] },
-  { id: 'coconut',    cat: 'special',  name: 'ກາເຟມະພ້າວ',   desc: 'ເອັສເປຣັສໂຊ, ນ້ຳມະພ້າວ',     price: 38000, opts: ['size', 'sweet'], shot: true },
-  { id: 'cocoa',      cat: 'special',  name: 'ໂກໂກ້',          desc: 'ໂກໂກ້ເຂັ້ມ, ນົມສົດ',          price: 30000, opts: ['temp', 'size', 'sweet', 'milk'] }
+  { id: 'milktea',    cat: 'tea',      name: 'ຊານົມ',        desc: 'ຊາແດງ, ນົມສົດ',             price: 22000, opts: ['temp', 'sweet', 'milk'] },
+  { id: 'matcha',     cat: 'tea',      name: 'ຊາຂຽວນົມ',     desc: 'ມັດຊະ, ນົມສົດ',             price: 28000, opts: ['temp', 'sweet', 'milk'] },
+  { id: 'lemontea',   cat: 'tea',      name: 'ຊາມະນາວ',      desc: 'ຊາດຳ, ມະນາວສົດ',            price: 20000, opts: ['temp', 'sweet'] },
+  { id: 'coconut',    cat: 'special',  name: 'ກາເຟມະພ້າວ',   desc: 'ເອັສເປຣັສໂຊ, ນ້ຳມະພ້າວ',     price: 38000, opts: ['sweet'], shot: true },
+  { id: 'cocoa',      cat: 'special',  name: 'ໂກໂກ້',          desc: 'ໂກໂກ້ເຂັ້ມ, ນົມສົດ',          price: 30000, opts: ['temp', 'sweet', 'milk'] }
 ];
 
 /* Default drink photos (free Unsplash photos, see assets/menu/CREDITS.md).

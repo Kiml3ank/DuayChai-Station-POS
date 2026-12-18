@@ -1680,7 +1680,7 @@
       });
       grp.appendChild(button('+ ເພີ່ມເມນູໃນ ' + cat.name, 'add-btn', () => {
         const id = 'm' + Date.now();
-        sd.menu.push({ id, cat: cat.id, name: '', desc: '', price: 0, opts: ['temp', 'size', 'sweet'] });
+        sd.menu.push({ id, cat: cat.id, name: '', desc: '', price: 0, opts: ['temp', 'sweet'] });
         touch(); renderSettings();
         const name = $('#set-menu [data-id="' + id + '"] .name-in'); if (name) name.focus();
       }));
