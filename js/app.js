@@ -441,7 +441,7 @@
     const box = $('#cards'); box.innerHTML = '';
     const list = cfg.menu.filter(m => !m.off && (state.category === 'all' || m.cat === state.category) &&
       (!state.query || (m.name + ' ' + m.desc + ' ' + m.id).toLowerCase().includes(state.query)));
-    $('#no-results').hidden = list.length > 0;
+    $('#no-results').hidden = list.length > 0; box.hidden = !list.length;
     list.forEach(item => {
       const card = el('div', 'dcard'); card.tabIndex = 0; card.setAttribute('role', 'button');
       card.setAttribute('aria-label', item.name + ' ' + kip(item.price));
@@ -628,7 +628,7 @@
     $('#co-count').textContent = orderCount() + ' ລາຍການ';
     $('#co-vat').textContent = kip(vatOf(total));
     $('#co-total').textContent = kip(total);
-    $('#card-text').textContent = 'ສົ່ງຍອດ ' + kip(total) + ' ໄປເຄື່ອງຮູດບັດແລ້ວ. ກົດຢືນຢັນເມື່ອອະນຸມັດ.';
+    $('#card-text').textContent = 'ໃສ່ຍອດ ' + kip(total) + ' ໃນເຄື່ອງຮູດບັດ. ກົດຢືນຢັນເມື່ອອະນຸມັດ.';
     $('#qr-amount').textContent = 'ສະແກນຈ່າຍ ' + kip(total);
     // the shop's own LaoQR (uploaded by the owner in Settings)
     $('#qr-img').hidden = !shopQR; if (shopQR) $('#qr-img').src = shopQR;
@@ -1420,7 +1420,8 @@
     note.addEventListener('input', () => { expDraft.note = note.value; });
     const amtWrap = el('span', 'money'); amtWrap.appendChild(el('span', 'money-sym', '₭'));
     const amt = el('input', 'field num-in'); amt.inputMode = 'numeric'; amt.placeholder = '0'; amt.setAttribute('aria-label', 'ຈຳນວນເງິນ');
-    amt.value = expDraft.amount || '';
+    const showAmt = () => { amt.value = expDraft.amount ? commas(expDraft.amount) : ''; };
+    showAmt(); amt.addEventListener('blur', showAmt);
     amt.addEventListener('input', () => { expDraft.amount = toInt(amt.value); });
     amtWrap.appendChild(amt);
     const add = el('button', 'primary', 'ບັນທຶກລາຍຈ່າຍ'); add.type = 'button';
@@ -1467,7 +1468,7 @@
 
   /* ---- Settings (owner): shop, receipt, LaoQR, staff, menu, option prices, backup ---- */
   const touch = () => { dirty = true; leaveArmed = false; syncSaveBar(); };
-  function syncSaveBar() { $('#save-bar').classList.toggle('show', dirty); }
+  function syncSaveBar() { $('#save-bar').classList.toggle('show', dirty); $('#tab-settings').classList.toggle('unsaved', dirty); }
   const ICON_TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l.9 12.1a1 1 0 0 0 1 .9h7.2a1 1 0 0 0 1-.9L17.5 7M9.5 7V4.5h5V7"/></svg>';
   const toInt = (v) => Math.max(0, Math.round(+String(v).replace(/[^\d]/g, '') || 0));
 
@@ -1483,10 +1484,13 @@
     i.addEventListener('input', () => { onInput(i.value); touch(); });
     return i;
   }
-  function money(value, onInput, label) {                 // "₭ 30000"
+  const commas = (n) => (+n || 0).toLocaleString('en-US');
+  function money(value, onInput, label) {                 // "₭ 30,000": commas are put back when you leave the box
     const w = el('span', 'money');
     w.appendChild(el('span', 'money-sym', '₭'));
-    w.appendChild(input(value, v => onInput(toInt(v)), { inputMode: 'numeric', label, cls: 'num-in' }));
+    const i = input(commas(value), v => onInput(toInt(v)), { inputMode: 'numeric', label, cls: 'num-in' });
+    i.addEventListener('blur', () => { i.value = commas(toInt(i.value)); });
+    w.appendChild(i);
     return w;
   }
   function field(label, value, onInput, o = {}) {
@@ -1555,7 +1559,7 @@
       line('ພິມອັດຕະໂນມັດ', 'ພິມໃບບິນທັນທີຫຼັງຢືນຢັນການຊຳລະ', toggle('ພິມອັດຕະໂນມັດ', sd.shop.autoPrint, v => { sd.shop.autoPrint = v; }, { hideLabel: true })),
       line('ທົດລອງພິມ', 'ພິມໃບບິນຕົວຢ່າງດ້ວຍຂໍ້ມູນຂ້າງເທິງ', button('ພິມໃບບິນທົດລອງ', 'pill-btn plain', () => {
         const keep = cfg; cfg = sd;
-        printReceipt({ no: todaySeq(), code: nextCode(), at: Date.now(), mode: 'dine', ref: '5', staffName: me().name, lines: [{ name: 'ລາເຕ້', opts: 'ເຢັນ · M', qty: 1, total: 40000 }], total: 40000, vat: vatOf(40000), method: 'cash', received: 50000, change: 10000 });
+        printReceipt({ no: todaySeq(), code: nextCode(), at: Date.now(), mode: 'dine', ref: '5', staffName: me().name, lines: [{ name: 'ລາເຕ້', opts: 'ເຢັນ', qty: 1, total: 35000 }], total: 35000, vat: vatOf(35000), method: 'cash', received: 50000, change: 15000 });
         cfg = keep;
       })));
     shop.appendChild(lines);

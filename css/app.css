@@ -100,6 +100,7 @@ img{max-width:100%}
 .avatar{width:30px;height:30px;border-radius:50%;background:var(--dark);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
 .chip-cats{display:none}
 .cards{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:14px;padding:4px 18px 110px;align-content:start;grid-auto-rows:max-content}
+.search input::-webkit-search-cancel-button{-webkit-appearance:none;width:16px;height:16px;cursor:pointer;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236e6c66' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center/contain no-repeat}
 .empty{text-align:center;padding:40px}
 
 .dcard{position:relative;display:flex;flex-direction:column;text-align:left;background:var(--card);border-radius:var(--r);overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05),0 1px 0 rgba(0,0,0,.03);transition:transform .12s;cursor:pointer}
@@ -542,7 +543,8 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
 .def-btn:hover{background:var(--sunk);color:var(--ink)}
 .def-btn[aria-pressed="true"]{color:#b07a00}
 .def-btn[aria-pressed="true"] svg{fill:#f2a600;stroke:#b07a00}
-/* save bar: shows only when something changed */
+/* save bar: shows only when something changed; the page gets room so the last rows scroll above it */
+#tab-settings.unsaved{padding-bottom:88px}
 .save-bar{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));z-index:15;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 22px;border-radius:999px;background:var(--dark);color:#fff;box-shadow:0 12px 32px rgba(0,0,0,.22);transform:translate(-50%,140%);opacity:0;pointer-events:none;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
 .save-bar.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
 .save-msg{font-size:13.5px;font-weight:500;white-space:nowrap;margin-right:6px}
@@ -597,8 +599,7 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
   .menu-head{flex-wrap:wrap;gap:10px;padding:14px 14px 8px;position:sticky;top:0;background:var(--app);z-index:5}
   .head-logo{display:block;width:52px}
   .search{order:3;flex:1 1 100%;width:auto}
-  .pill-btn{order:2}
-  .admin-head .pill-btn{order:0}
+  .menu-head .pill-btn{order:2}
   .head-title .h-serif{white-space:nowrap}
   .chip-cats{display:flex;gap:8px;overflow-x:auto;padding:4px 14px 10px;scrollbar-width:none}
   .chip-cats::-webkit-scrollbar{display:none}
@@ -622,11 +623,12 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
   .admin-main{padding:16px 14px 24px}
   .home-strip{gap:8px}
   .exp-layout{grid-template-columns:1fr}
-  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .sale summary{grid-template-columns:96px 44px minmax(0,1fr) auto}
-  .sale summary .grow{grid-column:1/-1;order:9}
+  .sale summary .grow{grid-column:1/4;grid-row:2}
+  .sale summary .tags{grid-column:4;grid-row:2;flex-wrap:wrap}
+  .sale summary .num{grid-column:3/-1;grid-row:1}
   .dash-top,.dash-grid{grid-template-columns:1fr}
-  .stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .stats{gap:8px}
   .stat{padding:12px}
   .stat-value{font-size:18px}
   .hero-value{font-size:40px}
@@ -641,6 +643,11 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
   .staff-row.head{display:none}
   .staff-row .pin-cell{grid-column:2}
   .staff-row .segment{grid-column:2}
+  .staff-row .me-tag,.staff-row .icon-act{grid-column:3;grid-row:1}
+  .opt-row{grid-template-columns:32px minmax(0,1fr) 108px 32px;gap:6px}
+  .opt-row .icon-act,.opt-row .def-btn{width:32px;height:32px}
+  #settings-body .opt-row .field{padding-left:10px;padding-right:10px}
+  #settings-body .opt-row .money .field{padding-left:26px}
   .menu-row{grid-template-columns:48px minmax(0,1fr) 112px 36px}
   .photo-btn{width:48px;height:48px}
   .menu-row.head{display:none}
@@ -657,6 +664,22 @@ select.field{appearance:none;-webkit-appearance:none;padding-right:30px!importan
   .save-bar{left:12px;right:12px;transform:translateY(140%);padding-left:16px}
   .save-bar.show{transform:none}
   .save-msg{flex:1;white-space:normal;font-size:12.5px}
+}
+/* phones: the whole PIN keypad fits on one screen */
+@media (max-width:600px){
+  .login{grid-template-rows:auto 1fr}
+  .login-brand{padding:max(20px,env(safe-area-inset-top)) 20px 14px;gap:8px}
+  .brand-frame{width:170px;aspect-ratio:auto}
+  .brand-frame img{width:100%}
+  .credit{margin-top:2px}
+}
+@media (max-width:600px) and (max-height:760px){
+  .login-brand{gap:4px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:10px}
+  .login-brand>p{display:none}
+  .brand-frame{width:110px}
+  .login-panel{padding:14px 18px 12px}
+  .login .keypad{gap:8px}
+  .login .keypad button{min-height:46px}
 }
 @media (max-width:600px){.home-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.tile{padding:20px 10px 16px}}
 @media (max-width:380px){.cards{grid-template-columns:1fr 1fr}.dbody{padding:8px 10px 12px}}
