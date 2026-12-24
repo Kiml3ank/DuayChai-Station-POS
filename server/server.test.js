@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dcs-test-'));
-const { server, db } = require('./server.js');
+const { server, db, oneCupMenu } = require('./server.js');
 
 let base;
 const call = async (method, p, body, token, headers) => {
@@ -23,6 +23,29 @@ const sale = (id, extra) => ({ id, day: '2026-12-03', at: Date.now(), no: 1, cod
 
 test.before(() => new Promise(r => server.listen(0, '127.0.0.1', () => { base = 'http://127.0.0.1:' + server.address().port; r(); })));
 test.after(() => { server.close(); db.close(); fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true }); });
+
+test('one-cup update: an old menu loses sizes, keeps only fresh and oat milk, prices unchanged', () => {
+  const old = { shop: { name: 'X' }, categories: [], shot: {},
+    options: { temp: { choices: [{ id: 'hot', add: 0 }] }, size: { choices: [{ id: 'S', add: 0 }, { id: 'L', add: 10000 }] },
+      milk: { label: 'ນົມ', defaultIndex: 1, choices: [{ id: 'fresh', name: 'ນົມສົດ', add: 0 }, { id: 'oat', name: 'ນົມໂອ໊ດ', add: 10000 },
+        { id: 'almond', name: 'A', add: 10000 }, { id: 'lactose', name: 'B', add: 5000 }] } },
+    menu: [{ id: 'latte', price: 31000, opts: ['temp', 'size', 'sweet', 'milk'] }, { id: 'own', price: 9000, opts: ['size'] }] };
+  const before = JSON.stringify(old), c = oneCupMenu(old);
+  assert.equal(JSON.stringify(old), before);
+  assert.deepEqual(c.menu.map(m => [m.price, m.opts]), [[31000, ['temp', 'sweet', 'milk']], [9000, []]]);
+  assert.deepEqual(c.options.milk.choices.map(x => [x.id, x.add]), [['fresh', 0], ['oat', 0]]);
+  assert.equal(c.options.milk.defaultIndex, 0);
+  assert.deepEqual(c.shop, old.shop);
+  assert.deepEqual(oneCupMenu(c), c);
+  old.options.milk.choices.splice(1, 1);                          // oat was already deleted: it comes back
+  assert.deepEqual(oneCupMenu(old).options.milk.choices.map(x => x.id), ['fresh', 'oat']);
+});
+
+test('a new database starts with one cup size and two milks', () => {
+  const c = JSON.parse(db.prepare("SELECT v FROM kv WHERE k = 'config'").get().v);
+  assert.ok(c.menu.every(m => !m.opts.includes('size')));
+  assert.deepEqual(c.options.milk.choices.map(x => [x.id, x.add]), [['fresh', 0], ['oat', 0]]);
+});
 
 let owner, staff;
 test('serves the web app but not the server code or database', async () => {

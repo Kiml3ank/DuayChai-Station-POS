@@ -54,8 +54,7 @@ const OPTIONS = {
            { id: '100', name: '100%', add: 0 } ] },
   milk:  { label: 'ນົມ', choices: [
            { id: 'fresh',   name: 'ນົມສົດ',          add: 0 },
-           { id: 'almond',  name: 'ນົມອັນມອນ',       add: 10000 },
-           { id: 'lactose', name: 'ນົມບໍ່ມີແລັກໂຕສ', add: 5000 } ] }
+           { id: 'oat',     name: 'ນົມໂອ໊ດ',         add: 0 } ] }
 };
 const SHOT = { label: 'ເພີ່ມຊັອດ', price: 8000, max: 3 };
 

@@ -113,6 +113,25 @@ if (!getKV('config')) {
   console.log('New database created in', DATA_DIR, '- every staff PIN is', DEFAULT_PIN);
 }
 
+// The shop sells one cup size (16 oz) at the menu price, with fresh or oat milk at no extra cost.
+function oneCupMenu(old) {
+  const c = JSON.parse(JSON.stringify(old));
+  c.menu.forEach(m => { m.opts = (m.opts || []).filter(g => g !== 'size'); });
+  const milk = c.options.milk;
+  if (milk) {
+    const keep = (id, name) => milk.choices.find(x => x.id === id) || { id, name };
+    milk.choices = [keep('fresh', 'ນົມສົດ'), keep('oat', 'ນົມໂອ໊ດ')].map(x => ({ ...x, add: 0 }));
+    milk.defaultIndex = 0;
+  }
+  return c;
+}
+// Runs once per database, so later changes by the owner stay. The old menu is kept in kv 'config:before-one-cup'.
+if (!getKV('done:one-cup')) {
+  const old = getKV('config');
+  tx(() => { setKV('config:before-one-cup', old); setKV('config', oneCupMenu(old)); setKV('done:one-cup', true); });
+  console.log('Menu updated: one cup size, fresh and oat milk');
+}
+
 // Old databases: anyone still on the old default 1234 moves to the new 6-digit default.
 for (const s of db.prepare("SELECT * FROM staff WHERE pin_check NOT LIKE 's1$%'").all()) {
   if (sameHex(legacyCheck(s.salt, LEGACY_DEFAULT_PIN), s.pin_check)) {
@@ -462,4 +481,4 @@ if (require.main === module) {
   const stop = () => { server.close(); db.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
 }
-module.exports = { server, db };
+module.exports = { server, db, oneCupMenu };
