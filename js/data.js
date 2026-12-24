@@ -30,9 +30,9 @@ const STAFF = [
 /* Menu categories (the first one shows everything). */
 const CATEGORIES = [
   { id: 'all',      name: 'ທັງໝົດ' },
-  { id: 'espresso', name: 'Coffee' },
+  { id: 'espresso', name: 'ກາເຟ' },
   { id: 'slowbar',  name: 'ສະໂລວ໌ບາ' },
-  { id: 'tea',      name: 'Tea' },
+  { id: 'tea',      name: 'ຊາ' },
   { id: 'special',  name: 'ເມນູພິເສດ' }
 ];
 

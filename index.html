@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Noto+Sans+Lao:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=46">
+<link rel="stylesheet" href="css/app.css?v=47">
 </head>
 <body>
 
@@ -31,7 +31,7 @@
     <footer class="credit">
       <span>Created by <b>Phisith THIPPHAVONG</b></span>
       <span><a href="tel:+8562098308033">+856 20 9830 8033</a> · <a href="mailto:kimbank258@gmail.com">kimbank258@gmail.com</a></span>
-      <span class="ver" id="app-ver">v2026.12.24-a</span>
+      <span class="ver" id="app-ver">v2026.12.24-b</span>
     </footer>
   </div>
   <div class="login-panel">
@@ -279,14 +279,28 @@
   </div>
 </div>
 
+<!-- ============ OWNER: ONE DRINK ============ -->
+<div class="scrim" id="dish-scrim" hidden></div>
+<div class="sheet dish" id="dish" role="dialog" aria-modal="true" aria-labelledby="dish-title" hidden>
+  <div class="sheet-head">
+    <h2 class="h-lao" id="dish-title"></h2>
+    <button type="button" class="icon-btn" id="dish-close" aria-label="ປິດ"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+  </div>
+  <div class="sheet-body" id="dish-body"></div>
+  <div class="sheet-foot">
+    <button type="button" class="pill-btn plain" id="dish-cancel">ຍົກເລີກ</button>
+    <button type="button" class="primary" id="dish-save">ບັນທຶກ</button>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div id="print-area" aria-hidden="true"></div>
 <div class="chart-tip" id="chart-tip" role="tooltip" hidden></div>
 
 <script src="js/vendor/jsQR.js?v=1"></script>
-<script src="js/data.js?v=10"></script>
+<script src="js/data.js?v=11"></script>
 <script src="js/art.js?v=2"></script>
 <script src="js/xlsx.js?v=1"></script>
-<script src="js/app.js?v=39"></script>
+<script src="js/app.js?v=40"></script>
 </body>
 </html>

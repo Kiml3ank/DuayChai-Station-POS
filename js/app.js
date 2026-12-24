@@ -382,7 +382,7 @@
   });
   function logout() {
     state.staff = null; store.set('staff', null);
-    closeOrderSheet(); renderStaff(); setPinMsg(); show('login');
+    closeOrderSheet(); closeDish(); renderStaff(); setPinMsg(); show('login');
   }
   // Lock: ask for the PIN again. The order in progress is kept for after the PIN.
   function lock() {
@@ -481,14 +481,6 @@
     };
     reader.readAsDataURL(file);
   }
-  function saveImage(item, file, after) {                      // max 480px so it fits in local storage
-    readImage(file, 480, 'image/jpeg', (url) => {
-      if (store.set('img:' + item.id, url)) { toast('ບັນທຶກຮູບແລ້ວ'); renderCards(); if (after) after(); }
-      if (cloud.on) api('PUT', 'images/' + encodeURIComponent(item.id), { data: url }).catch(() => toast('ສົ່ງຮູບຂຶ້ນ cloud ບໍ່ສຳເລັດ'));
-      else toast('ບັນທຶກຮູບບໍ່ໄດ້ (ພື້ນທີ່ເຕັມ)');
-    });
-  }
-
   /* ================= 3. CUSTOMIZE SHEET ================= */
   let draft = null, editingKey = null, lastFocus = null;
   function openSheet(item, line) {
@@ -867,17 +859,17 @@
   const printReceipt = (sale, copy) => printHTML(receiptHTML(sale, copy));
 
   /* ================= MANAGE SCREEN ================= */
-  let adminTab = 'report', sd = null, sdQR = null, dirty = false, leaveArmed = false;
+  let adminTab = 'report', menuView = 'menu', sd = null, sdQR = null, dirty = false, leaveArmed = false;
   $('#manage').addEventListener('click', openAdmin);
   // owner area: a home grid of tiles, one page at a time. Menu, Staff and Settings share one unsaved draft and save bar.
   const PAGES = {
     home:     { title: 'ຈັດການຮ້ານ', sub: '' },
     report:   { title: 'ພາບລວມ', sub: 'ຍອດຂາຍ, ລາຍຈ່າຍ ແລະ ກຳໄລ' },
     orders:   { title: 'ອໍເດີ', sub: 'ບິນທັງໝົດຂອງມື້ທີ່ເລືອກ: ພິມຄືນ ຫຼື ຍົກເລີກ' },
-    menu:     { title: 'ເມນູ ແລະ ລາຄາ', sub: 'ໝວດ, ເຄື່ອງດື່ມ, ລາຄາ ແລະ ຕົວເລືອກເພີ່ມ', panel: 'settings', sections: ['cats', 'menu', 'prices'] },
+    menu:     { title: 'ເມນູ ແລະ ລາຄາ', sub: 'ກົດເມນູເພື່ອແກ້ໄຂ. ລາຄາເປັນກີບ ລວມ VAT ແລ້ວ', panel: 'settings', sections: ['cats', 'menu', 'prices'] },
     staff:    { title: 'ພະນັກງານ', sub: 'ຊື່, PIN ແລະ ສິດ', panel: 'settings', sections: ['staff'] },
     expenses: { title: 'ລາຍຈ່າຍ', sub: 'ບັນທຶກຕົ້ນທຶນ ເພື່ອຄິດໄລ່ກຳໄລ' },
-    settings: { title: 'ຕັ້ງຄ່າ', sub: 'ຂໍ້ມູນຮ້ານ, ໃບບິນ, LaoQR ແລະ ສຳຮອງຂໍ້ມູນ', panel: 'settings', sections: ['shop', 'qr', 'backup'] }
+    settings: { title: 'ຕັ້ງຄ່າ', sub: 'ຂໍ້ມູນຮ້ານ, ໃບບິນ, LaoQR ແລະ ສຳຮອງຂໍ້ມູນ', panel: 'settings', sections: ['shop', 'receipt', 'qr', 'security', 'backup'] }
   };
   function openAdmin() {
     if (!isOwner()) { toast('ສະເພາະເຈົ້າຂອງຮ້ານ'); return; }
@@ -888,7 +880,7 @@
     show('admin');
   }
   function setTab(t) {
-    adminTab = t;
+    adminTab = t; menuView = 'menu'; menuQuery = '';
     const page = PAGES[t], panel = page.panel || t;
     ['home', 'orders', 'report', 'settings', 'expenses'].forEach(x => { $('#tab-' + x).hidden = x !== panel; });
     $('#admin-head').hidden = t === 'home';
@@ -1467,7 +1459,7 @@
   }
 
   /* ---- Settings (owner): shop, receipt, LaoQR, staff, menu, option prices, backup ---- */
-  const touch = () => { dirty = true; leaveArmed = false; syncSaveBar(); };
+  const touch = () => { if (dish) { dish.changed = true; dish.warned = false; return; } dirty = true; leaveArmed = false; syncSaveBar(); };
   function syncSaveBar() { $('#save-bar').classList.toggle('show', dirty); $('#tab-settings').classList.toggle('unsaved', dirty); }
   const ICON_TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l.9 12.1a1 1 0 0 0 1 .9h7.2a1 1 0 0 0 1-.9L17.5 7M9.5 7V4.5h5V7"/></svg>';
   const toInt = (v) => Math.max(0, Math.round(+String(v).replace(/[^\d]/g, '') || 0));
@@ -1541,29 +1533,32 @@
     const box = $('#settings-body'); box.innerHTML = '';
     const defaultPin = (s) => cloud.on ? s.isDefaultPin && !s.pin : s.pin === DEFAULT_PIN;
 
-    /* Shop + receipt */
-    const shop = section('shop', 'ຮ້ານ ແລະ ໃບບິນ', 'ຂໍ້ມູນນີ້ພິມຢູ່ຫົວ ແລະ ທ້າຍໃບບິນ.');
+    const lines = (...rows) => { const l = el('div', 'set-lines'); l.append(...rows); return l; };
+
+    /* Shop */
+    const shop = section('shop', 'ຂໍ້ມູນຮ້ານ', 'ຊື່, ເບີໂທ ແລະ ທີ່ຢູ່ ພິມຢູ່ຫົວໃບບິນ.');
     const g1 = el('div', 'set-grid');
     g1.append(
       field('ຊື່ຮ້ານ', sd.shop.name, v => { sd.shop.name = v; }),
       field('ເບີໂທ', sd.shop.phone, v => { sd.shop.phone = v; }, { inputMode: 'tel', placeholder: '020 xxxx xxxx' }),
-      field('ທີ່ຢູ່', sd.shop.address, v => { sd.shop.address = v; }, { wide: true, placeholder: 'ບ້ານ, ເມືອງ, ແຂວງ' }),
-      field('ຂໍ້ຄວາມທ້າຍໃບບິນ', sd.shop.footer, v => { sd.shop.footer = v; }, { wide: true }));
-    shop.appendChild(g1);
-    const lines = el('div', 'set-lines');
-    lines.append(
+      field('ທີ່ຢູ່', sd.shop.address, v => { sd.shop.address = v; }, { wide: true, placeholder: 'ບ້ານ, ເມືອງ, ແຂວງ' }));
+    shop.append(g1, lines(
+      line('ຮູບເມນູ', 'ເມນູທີ່ບໍ່ມີຮູບຂອງຮ້ານເອງ ໃຊ້ໄອຄອນ ຫຼື ຮູບຖ່າຍຕົວຢ່າງ', segmented('ຮູບເມນູ', sd.shop.menuLook || 'art', [['art', 'ໄອຄອນ'], ['photo', 'ຮູບຖ່າຍ']], v => { sd.shop.menuLook = v; }))));
+    box.appendChild(shop);
+
+    /* Receipt */
+    const rc = section('receipt', 'ໃບບິນ ແລະ ການພິມ');
+    const g2 = el('div', 'set-grid');
+    g2.append(field('ຂໍ້ຄວາມທ້າຍໃບບິນ', sd.shop.footer, v => { sd.shop.footer = v; }, { wide: true }));
+    rc.append(g2, lines(
       line('ຂະໜາດເຈ້ຍ', 'ຕາມເຄື່ອງພິມໃບບິນຂອງຮ້ານ', segmented('ຂະໜາດເຈ້ຍ', sd.shop.paper, [[58, '58 mm'], [80, '80 mm'], [210, 'A4']], v => { sd.shop.paper = +v; })),
-      line('ຮູບເມນູ', 'ເມນູທີ່ບໍ່ມີຮູບຂອງຮ້ານເອງ ໃຊ້ໄອຄອນ ຫຼື ຮູບຖ່າຍຕົວຢ່າງ', segmented('ຮູບເມນູ', sd.shop.menuLook || 'art', [['art', 'ໄອຄອນ'], ['photo', 'ຮູບຖ່າຍ']], v => { sd.shop.menuLook = v; })),
-      line('ລັອກໜ້າຈໍ', 'ຖາມ PIN ອີກເມື່ອອອກໄປແອັບອື່ນ ຫຼື ປິດໜ້າຈໍ iPad', segmented('ລັອກໜ້າຈໍ', sd.shop.lockAfter == null ? 60 : sd.shop.lockAfter, [[0, 'ທັນທີ'], [60, '1 ນາທີ'], [300, '5 ນາທີ']], v => { sd.shop.lockAfter = +v; })),
-      line('ກວດສະລິບ LaoQR', 'ຕ້ອງຖ່າຍຮູບສະລິບຂອງລູກຄ້າກ່ອນຢືນຢັນ; ສະລິບດຽວໃຊ້ໄດ້ບິນດຽວ', toggle('ກວດສະລິບ LaoQR', sd.shop.slipRequired !== false, v => { sd.shop.slipRequired = v; }, { hideLabel: true })),
       line('ພິມອັດຕະໂນມັດ', 'ພິມໃບບິນທັນທີຫຼັງຢືນຢັນການຊຳລະ', toggle('ພິມອັດຕະໂນມັດ', sd.shop.autoPrint, v => { sd.shop.autoPrint = v; }, { hideLabel: true })),
-      line('ທົດລອງພິມ', 'ພິມໃບບິນຕົວຢ່າງດ້ວຍຂໍ້ມູນຂ້າງເທິງ', button('ພິມໃບບິນທົດລອງ', 'pill-btn plain', () => {
+      line('ທົດລອງພິມ', 'ພິມໃບບິນຕົວຢ່າງດ້ວຍຂໍ້ມູນໃນໜ້ານີ້', button('ພິມໃບບິນທົດລອງ', 'pill-btn plain', () => {
         const keep = cfg; cfg = sd;
         printReceipt({ no: todaySeq(), code: nextCode(), at: Date.now(), mode: 'dine', ref: '5', staffName: me().name, lines: [{ name: 'ລາເຕ້', opts: 'ເຢັນ', qty: 1, total: 35000 }], total: 35000, vat: vatOf(35000), method: 'cash', received: 50000, change: 15000 });
         cfg = keep;
-      })));
-    shop.appendChild(lines);
-    box.appendChild(shop);
+      }))));
+    box.appendChild(rc);
 
     /* LaoQR */
     const qr = section('qr', 'LaoQR ຂອງຮ້ານ', 'ບັນທຶກຮູບ QR ຮັບເງິນຂອງຮ້ານຈາກແອັບທະນາຄານ (BCEL One, LDB, JDB…) ແລ້ວອັບໂຫຼດ. ລູກຄ້າສະແກນ ແລະ ໃສ່ຍອດເງິນເອງ.');
@@ -1576,7 +1571,15 @@
     fi.addEventListener('change', () => { if (fi.files[0]) readImage(fi.files[0], 700, 'image/png', (u) => { sdQR = u; touch(); renderSettings(); }); });
     up.appendChild(fi); acts.appendChild(up);
     if (sdQR) acts.appendChild(button('ລຶບ QR', 'text-btn quiet-danger', () => { sdQR = null; touch(); renderSettings(); }));
-    qrRow.append(tile, acts); qr.appendChild(qrRow); box.appendChild(qr);
+    qrRow.append(tile, acts); qr.append(qrRow, lines(
+      line('ກວດສະລິບ LaoQR', 'ຕ້ອງຖ່າຍຮູບສະລິບຂອງລູກຄ້າກ່ອນຢືນຢັນ; ສະລິບດຽວໃຊ້ໄດ້ບິນດຽວ', toggle('ກວດສະລິບ LaoQR', sd.shop.slipRequired !== false, v => { sd.shop.slipRequired = v; }, { hideLabel: true }))));
+    box.appendChild(qr);
+
+    /* Security */
+    const sec = section('security', 'ຄວາມປອດໄພ');
+    sec.appendChild(lines(
+      line('ລັອກໜ້າຈໍ', 'ຖາມ PIN ອີກເມື່ອອອກໄປແອັບອື່ນ ຫຼື ປິດໜ້າຈໍ iPad', segmented('ລັອກໜ້າຈໍ', sd.shop.lockAfter == null ? 60 : sd.shop.lockAfter, [[0, 'ທັນທີ'], [60, '1 ນາທີ'], [300, '5 ນາທີ']], v => { sd.shop.lockAfter = +v; }))));
+    box.appendChild(sec);
 
     /* Staff */
     const st = section('staff', 'ພະນັກງານ ແລະ PIN', 'ເຈົ້າຂອງຮ້ານ: ເບິ່ງລາຍງານ, ຍົກເລີກບິນ, ປ່ຽນການຕັ້ງຄ່າ. ພະນັກງານ: ຂາຍ ແລະ ພິມໃບບິນ.');
@@ -1625,72 +1628,8 @@
     }));
     box.appendChild(cs);
 
-    /* Menu, grouped by category */
-    const mn = section('menu', 'ເມນູ ແລະ ລາຄາ', 'ລາຄາເປັນກີບ ລວມ VAT ແລ້ວ. ປິດ "ມີຂາຍ" ເພື່ອເຊື່ອງເມນູທີ່ໝົດຊົ່ວຄາວ. ກົດຕົວເລືອກເພື່ອເປີດ/ປິດ.');
-    const groupIds = Object.keys(sd.options);
-    const cats = sd.categories.filter(c => c.id !== 'all');
-    const mhead = el('div', 'menu-row head');
-    ['ຮູບ', 'ຊື່ເມນູ', 'ລາຄາ', 'ໝວດ', 'ມີຂາຍ', ''].forEach(t => mhead.appendChild(el('span', '', t)));
-    mn.appendChild(mhead);
-    cats.forEach(cat => {
-      const items = sd.menu.filter(m => m.cat === cat.id);
-      const grp = el('div', 'menu-group');
-      const gh = el('div', 'menu-group-head'); gh.append(el('h4', '', cat.name), el('span', 'muted small', items.length + ' ລາຍການ'));
-      grp.appendChild(gh);
-      items.forEach(m => {
-        const row = el('div', 'menu-row' + (m.off ? ' off' : ''));
-        row.dataset.id = m.id;
-        const chips = el('div', 'opt-chips'); chips.setAttribute('aria-label', 'ຕົວເລືອກຂອງ ' + m.name);
-        const chip = (label, on, flip) => {
-          const b = button(label, 'opt-chip', () => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); flip(v); touch(); });
-          b.setAttribute('aria-pressed', !!on); return b;
-        };
-        groupIds.forEach(k => chips.appendChild(chip(sd.options[k].label || '—', m.opts.includes(k), v => {
-          m.opts = groupIds.filter(x => x === k ? v : m.opts.includes(x));
-        })));
-        chips.appendChild(chip('ເພີ່ມຊັອດ', m.shot, v => { m.shot = v; }));
-        // photo: tap to choose (or drop a file); saved straight away for this drink
-        const ph = el('label', 'photo-btn'); ph.title = 'ເລືອກຮູບ ' + (m.name || '');
-        const pimg = photoOf(m.id);
-        if (pimg) ph.style.backgroundImage = 'url(' + pimg + ')';
-        else { const art = artOf(m); if (art) ph.insertAdjacentHTML('beforeend', art); else ph.appendChild(document.createTextNode((m.name || '?').replace(/^[ເແໂໄໃ]/, '').charAt(0))); }
-        const pin = el('input'); pin.type = 'file'; pin.accept = 'image/*'; pin.setAttribute('aria-label', 'ເລືອກຮູບ ' + (m.name || 'ເມນູ'));
-        const done = () => { const u = store.get('img:' + m.id, null); if (u) { ph.style.backgroundImage = 'url(' + u + ')'; if (ph.firstChild && ph.firstChild.nodeType === 3) ph.firstChild.remove(); } };
-        pin.addEventListener('change', () => { if (pin.files[0]) saveImage(m, pin.files[0], done); });
-        const cam = el('span', 'cam'); cam.innerHTML = CAM_ICON;
-        ph.append(pin, cam);
-        if (store.get('img:' + m.id, null)) {                       // own photo: offer to go back to the default
-          const rm = el('button', 'photo-reset', 'ລຶບຮູບ'); rm.type = 'button'; rm.title = 'ໃຊ້ຮູບເລີ່ມຕົ້ນ';
-          rm.addEventListener('click', async (e) => {
-            e.preventDefault(); e.stopPropagation();
-            try { if (cloud.on) await api('DELETE', 'images/' + encodeURIComponent(m.id)); localStorage.removeItem('dcs:img:' + m.id); }
-            catch (err) { toast(!err.status ? 'ຕ້ອງອອນລາຍເພື່ອລຶບຮູບ' : 'ລຶບຮູບບໍ່ສຳເລັດ'); return; }
-            toast('ໃຊ້ຮູບເລີ່ມຕົ້ນແລ້ວ'); renderCards(); renderSettings();
-          });
-          row.appendChild(rm);
-        }
-        ['dragenter', 'dragover'].forEach(t => ph.addEventListener(t, (e) => { e.preventDefault(); ph.classList.add('over'); }));
-        ['dragleave', 'drop'].forEach(t => ph.addEventListener(t, () => ph.classList.remove('over')));
-        ph.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) saveImage(m, f, done); });
-        row.append(ph,
-          input(m.name, v => { m.name = v.trim(); }, { label: 'ຊື່ເມນູ', placeholder: 'ຊື່ເມນູ', cls: 'name-in' }),
-          money(m.price, v => { m.price = v; }, 'ລາຄາ ' + m.name),
-          select('ໝວດ', m.cat, cats.map(c => [c.id, c.name]), v => { m.cat = v; touch(); renderSettings(); }),
-          toggle('ມີຂາຍ ' + m.name, !m.off, v => { m.off = !v; row.classList.toggle('off', !v); }, { hideLabel: true }),
-          iconButton('ລຶບ ' + (m.name || 'ເມນູ'), () => { sd.menu.splice(sd.menu.indexOf(m), 1); touch(); renderSettings(); }),
-          input(m.desc, v => { m.desc = v; }, { label: 'ລາຍລະອຽດ ' + m.name, placeholder: 'ລາຍລະອຽດສັ້ນໆ', cls: 'desc-in' }),
-          chips);
-        grp.appendChild(row);
-      });
-      grp.appendChild(button('+ ເພີ່ມເມນູໃນ ' + cat.name, 'add-btn', () => {
-        const id = 'm' + Date.now();
-        sd.menu.push({ id, cat: cat.id, name: '', desc: '', price: 0, opts: ['temp', 'sweet'] });
-        touch(); renderSettings();
-        const name = $('#set-menu [data-id="' + id + '"] .name-in'); if (name) name.focus();
-      }));
-      mn.appendChild(grp);
-    });
-    box.appendChild(mn);
+    /* Menu: a plain list; a drink opens in its own editor (openDish) */
+    box.appendChild(menuList());
 
     /* Options: groups (temperature, size, milk, toppings…), their choices and extra prices */
     const BUILT_IN = ['temp', 'size', 'sweet', 'milk'];
@@ -1753,45 +1692,198 @@
     }
     bk.appendChild(bl); box.appendChild(bk);
 
-    const keep = (PAGES[adminTab] || {}).sections || [];
+    const keep = adminTab === 'menu' ? [menuView] : (PAGES[adminTab] || {}).sections || [];
     $$('#settings-body > .set-sec').forEach(sec => { if (!keep.includes(sec.id.slice(4))) sec.remove(); });
+    if (adminTab === 'menu') box.prepend(menuTabs());
     syncSaveBar();
     window.scrollTo(0, keepY);
   }
+
+  /* ---- Menu page: Drinks / Categories / Options ---- */
+  let menuQuery = '';
+  function menuTabs() {
+    const g = el('div', 'segment menu-tabs'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'ເມນູ ແລະ ລາຄາ');
+    [['menu', 'ເຄື່ອງດື່ມ'], ['cats', 'ໝວດ'], ['prices', 'ຕົວເລືອກ']].forEach(([v, t]) => {
+      const b = button(t, '', () => {
+        if (v === menuView) return;
+        // unsaved category/option changes: same two-tap warning as leaving the page
+        leaveSection(() => { menuView = v; sd = clone(cfg); sdQR = shopQR; renderSettings(); });
+      });
+      b.setAttribute('aria-pressed', v === menuView); g.appendChild(b);
+    });
+    return g;
+  }
+  const catsOf = (c) => c.categories.filter(x => x.id !== 'all');
+  function dishPicture(box, m, photo) {                        // own photo, else the default picture, else the first letter
+    box.style.backgroundImage = ''; $$('.art-ic, .ph', box).forEach(n => n.remove());
+    const url = photo || (photo === null ? null : photoOf(m.id));
+    if (url) { box.style.backgroundImage = 'url(' + url + ')'; return; }
+    const art = artOf(m);
+    if (art) box.insertAdjacentHTML('afterbegin', art);
+    else box.prepend(el('span', 'ph', (m.name || '?').replace(/^[ເແໂໄໃ]/, '').charAt(0)));
+  }
+  function menuList() {
+    const s = section('menu', 'ເຄື່ອງດື່ມ', 'ປິດສະວິດ ເພື່ອເຊື່ອງເມນູທີ່ໝົດຊົ່ວຄາວ. ບັນທຶກໃຫ້ທັນທີ.');
+    const bar = el('div', 'dish-bar');
+    const find = el('label', 'search'); find.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+    const q = el('input'); q.type = 'search'; q.id = 'dish-search'; q.placeholder = 'ຄົ້ນຫາເມນູ'; q.setAttribute('aria-label', 'ຄົ້ນຫາເມນູ'); q.value = menuQuery;
+    find.appendChild(q);
+    bar.append(find, button('+ ເພີ່ມເມນູ', 'pill-btn plain', () => openDish(null)));
+    const list = el('div', 'dish-list');
+    const draw = () => {
+      list.innerHTML = '';
+      const k = menuQuery.trim().toLowerCase();
+      catsOf(sd).forEach(cat => {
+        const items = sd.menu.filter(m => m.cat === cat.id && (!k || (m.name + ' ' + (m.desc || '') + ' ' + m.id).toLowerCase().includes(k)));
+        if (!items.length) return;
+        const h = el('div', 'menu-group-head'); h.append(el('h4', '', cat.name), el('span', 'muted small', items.length + ' ລາຍການ'));
+        list.appendChild(h);
+        items.forEach(m => list.appendChild(dishRow(m)));
+      });
+      if (!list.children.length) list.appendChild(el('p', 'empty muted', 'ບໍ່ພົບເມນູ'));
+    };
+    q.addEventListener('input', () => { menuQuery = q.value; draw(); });
+    draw(); s.append(bar, list); return s;
+  }
+  function dishRow(m) {
+    const row = el('div', 'dish-row' + (m.off ? ' off' : '')); row.dataset.id = m.id;
+    const open = button('', 'dish-open', () => openDish(m)); open.setAttribute('aria-label', 'ແກ້ໄຂ ' + m.name + ' ' + kip(m.price));
+    const pic = el('span', 'dish-pic'); dishPicture(pic, m);
+    const text = el('span', 'dish-text'); text.append(el('b', '', m.name), el('small', '', m.off ? 'ປິດຂາຍຢູ່' : m.desc || ''));
+    open.append(pic, text, el('span', 'dish-price num', kip(m.price)));
+    open.insertAdjacentHTML('beforeend', '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>');
+    const sw = el('label', 'switch'), c = el('input'); c.type = 'checkbox'; c.setAttribute('role', 'switch'); c.checked = !m.off;
+    sw.append(c, el('span', 'track'), el('span', 'sr-only', 'ມີຂາຍ ' + m.name));
+    c.addEventListener('change', async () => {
+      c.disabled = true;
+      const next = clone(cfg), x = next.menu.find(y => y.id === m.id), on = c.checked;
+      if (x) x.off = !on;
+      if (await saveConfig(next, shopQR)) { toast('✓ ບັນທຶກແລ້ວ: ' + m.name + (on ? ' ມີຂາຍ' : ' ປິດຂາຍ')); afterMenuSave(); }
+      else { c.checked = !on; c.disabled = false; }
+    });
+    row.append(open, sw); return row;
+  }
+  function afterMenuSave() { sd = clone(cfg); sdQR = shopQR; if (adminTab === 'menu' && !$('#screen-admin').hidden) renderSettings(); }
+
+  /* ---- One drink: edited on a copy; nothing changes until Save ---- */
+  let dish = null;                                                // { m, isNew, photo: undefined | data URL | null (default picture), changed, busy }
+  function openDish(m) {
+    dish = { m: m ? clone(m) : { id: 'm' + Date.now(), cat: (catsOf(cfg)[0] || {}).id, name: '', desc: '', price: 0, opts: ['temp', 'sweet'].filter(g => cfg.options[g]) }, isNew: !m, photo: undefined, changed: false, busy: false };
+    const d = dish, x = d.m, body = $('#dish-body'); body.innerHTML = '';
+    $('#dish-title').textContent = m ? m.name : 'ເມນູໃໝ່';
+    const row = el('div', 'dish-photo'), pic = el('label', 'photo-btn'), acts = el('div', 'dish-photo-acts');
+    const file = el('input'); file.type = 'file'; file.accept = 'image/*'; file.id = 'dish-file'; file.setAttribute('aria-label', 'ເລືອກຮູບ');
+    const cam = el('span', 'cam'); cam.innerHTML = CAM_ICON; pic.append(file, cam);
+    const pick = el('label', 'text-btn', 'ເລືອກຮູບ'); pick.htmlFor = 'dish-file';
+    const reset = button('ໃຊ້ຮູບເລີ່ມຕົ້ນ', 'text-btn quiet-danger', () => { d.photo = null; touch(); drawPic(); });
+    const drawPic = () => { dishPicture(pic, x, d.photo === null ? defaultPhoto(x.id) : d.photo); reset.hidden = d.photo === null || !(d.photo || store.get('img:' + x.id, null)); };
+    const use = (f) => readImage(f, 480, 'image/jpeg', url => { if (dish !== d) return; d.photo = url; touch(); drawPic(); });
+    file.addEventListener('change', () => { if (file.files[0]) use(file.files[0]); });
+    pic.addEventListener('dragover', e => e.preventDefault());
+    pic.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) use(f); });
+    drawPic(); acts.append(pick, reset); row.append(pic, acts);
+    const grid = el('div', 'set-grid'), catBox = el('label', 'set-field');
+    catBox.append(el('span', 'set-label', 'ໝວດ'), select('ໝວດ', x.cat, catsOf(cfg).map(c => [c.id, c.name]), v => { x.cat = v; }));
+    grid.append(
+      field('ຊື່ເມນູ', x.name, v => { x.name = v.trim(); }, { wide: true, cls: 'name-in' }),
+      field('ລາຄາ', x.price, v => { x.price = v; }, { money: true }), catBox,
+      field('ລາຍລະອຽດ', x.desc, v => { x.desc = v; }, { wide: true, placeholder: 'ລາຍລະອຽດສັ້ນໆ' }));
+    const og = el('div', 'set-field'), chips = el('div', 'opt-chips'), ids = Object.keys(cfg.options);
+    const chip = (label, on, flip) => {
+      const b = button(label, 'opt-chip', () => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); flip(v); touch(); });
+      b.setAttribute('aria-pressed', !!on); chips.appendChild(b);
+    };
+    ids.forEach(k => chip(cfg.options[k].label, x.opts.includes(k), v => { x.opts = ids.filter(o => o === k ? v : x.opts.includes(o)); }));
+    chip('ເພີ່ມຊັອດ', x.shot, v => { x.shot = v; });
+    og.append(el('span', 'set-label', 'ຕົວເລືອກທີ່ຖາມຕອນຂາຍ'), chips);
+    body.append(row, grid, og,
+      line('ມີຂາຍ', 'ປິດເພື່ອເຊື່ອງຈາກໜ້າຂາຍ', toggle('ມີຂາຍ', !x.off, v => { x.off = !v; }, { hideLabel: true })));
+    if (m) {
+      const del = button('ລຶບເມນູນີ້', 'text-btn quiet-danger dish-del', async () => {
+        if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = 'ກົດອີກຄັ້ງເພື່ອລຶບ ' + m.name; return; }
+        const next = clone(cfg); next.menu = next.menu.filter(y => y.id !== x.id);
+        await commitDish(d, next, '✓ ລຶບແລ້ວ: ' + m.name);
+      });
+      body.appendChild(del);
+    }
+    $('#dish').hidden = false; $('#dish-scrim').hidden = false; body.scrollTop = 0; $('#dish-close').focus();
+  }
+  const defaultPhoto = (id) => (cfg.shop.menuLook === 'photo' && typeof MENU_PHOTOS !== 'undefined' && MENU_PHOTOS[id]) || null;
+  function closeDish() { dish = null; $('#dish').hidden = true; $('#dish-scrim').hidden = true; }
+  function leaveDish() {                                          // ✕, outside tap, Escape: warn once if something changed
+    if (!dish || dish.busy) return;
+    if (dish.changed && !dish.warned) { dish.warned = true; toast('ຍັງບໍ່ໄດ້ບັນທຶກ: ກົດອີກຄັ້ງເພື່ອປິດໂດຍບໍ່ບັນທຶກ'); return; }
+    closeDish();
+  }
+  async function commitDish(d, next, msg) {
+    if (d.busy) return; d.busy = true;
+    const foot = $$('#dish button'); foot.forEach(b => { b.disabled = true; }); $('#dish-save').textContent = 'ກຳລັງບັນທຶກ…';
+    let ok = await saveConfig(next, shopQR), photoOk = true;
+    if (ok && d.photo !== undefined) photoOk = await savePhoto(d.m.id, d.photo);
+    foot.forEach(b => { b.disabled = false; }); $('#dish-save').textContent = 'ບັນທຶກ'; d.busy = false;
+    if (!ok) return;
+    toast(photoOk ? msg : 'ບັນທຶກເມນູແລ້ວ, ແຕ່ບັນທຶກຮູບບໍ່ສຳເລັດ');
+    if (dish === d) closeDish();
+    afterMenuSave();
+  }
+  async function savePhoto(id, url) {
+    try {
+      const path = 'images/' + encodeURIComponent(id);
+      if (cloud.on) await api(url ? 'PUT' : 'DELETE', path, url ? { data: url } : undefined);
+      if (url) return store.set('img:' + id, url);
+      localStorage.removeItem('dcs:img:' + id); return true;
+    } catch (e) { return false; }
+  }
+  $('#dish-save').addEventListener('click', () => {
+    if (!dish) return;
+    const d = dish, next = clone(cfg), i = next.menu.findIndex(y => y.id === d.m.id);
+    if (i < 0) next.menu.push(clone(d.m)); else next.menu[i] = clone(d.m);
+    if (!d.m.name) { toast('ກະລຸນາໃສ່ຊື່ເມນູ'); return; }
+    commitDish(d, next, '✓ ບັນທຶກແລ້ວ: ' + d.m.name + ' ' + kip(d.m.price));
+  });
+  $('#dish-cancel').addEventListener('click', () => { if (dish && !dish.busy) closeDish(); });
+  $('#dish-close').addEventListener('click', leaveDish);
+  $('#dish-scrim').addEventListener('click', leaveDish);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dish) leaveDish(); });
 
   $('#settings-discard').addEventListener('click', () => {
     sd = clone(cfg); sdQR = shopQR; dirty = false; leaveArmed = false;
     renderSettings(); toast('ຍົກເລີກການປ່ຽນແປງແລ້ວ');
   });
 
-  $('#settings-save').addEventListener('click', async () => {
-    const err = validate(sd);
-    if (err) { toast(err); return; }
-    const btn = $('#settings-save');
+  // Saves a whole config (server first when online). Returns true when it is saved; otherwise says why.
+  async function saveConfig(c, qr) {
+    const err = validate(c);
+    if (err) { toast(err); return false; }
     if (cloud.on) {                                               // cloud: the server saves it for every iPad
-      const { staff, ...rest } = sd;
-      btn.disabled = true; btn.textContent = 'ກຳລັງບັນທຶກ…';
+      const { staff, ...rest } = c;
       try {
         await api('PUT', 'config', {
           config: Object.assign(rest, { staff: staff.map(s => ({ id: s.id, name: s.name, role: s.role, pin: s.pin || '' })) }),
-          qr: sdQR
+          qr
         });
         await pullConfig();
       } catch (e) {
-        btn.disabled = false; btn.textContent = 'ບັນທຶກການຕັ້ງຄ່າ';
         toast(!e.status ? 'ບໍ່ມີອິນເຕີເນັດ: ຕ້ອງອອນລາຍເພື່ອບັນທຶກການຕັ້ງຄ່າ' : e.status === 401 || e.status === 403 ? 'ກະລຸນາອອກ ແລ້ວເຂົ້າລະບົບເຈົ້າຂອງຮ້ານໃໝ່ (ອອນລາຍ)' : 'ບັນທຶກບໍ່ສຳເລັດ: ' + e.message);
-        return;
+        return false;
       }
-      btn.disabled = false; btn.textContent = 'ບັນທຶກການຕັ້ງຄ່າ';
-      sd = clone(cfg); sdQR = shopQR;
     } else {
-      cfg = sd; sd = clone(cfg);
-      if (!store.set('config', cfg)) { toast('ບັນທຶກບໍ່ສຳເລັດ (ພື້ນທີ່ເຕັມ)'); return; }
-      shopQR = sdQR; if (shopQR) store.set('qr', shopQR); else try { localStorage.removeItem('dcs:qr'); } catch (e) {}
+      if (!store.set('config', c)) { toast('ບັນທຶກບໍ່ສຳເລັດ (ພື້ນທີ່ເຕັມ)'); return false; }
+      cfg = clone(c);
+      shopQR = qr; if (shopQR) store.set('qr', shopQR); else try { localStorage.removeItem('dcs:qr'); } catch (e) {}
     }
     state.lines = state.lines.filter(l => itemById(l.id) && !itemById(l.id).off);   // drop lines for removed drinks
-    dirty = false; leaveArmed = false;
-    toast('ບັນທຶກການຕັ້ງຄ່າແລ້ວ');
+    return true;
+  }
+  $('#settings-save').addEventListener('click', async () => {
+    const btn = $('#settings-save');
+    btn.disabled = true; btn.textContent = 'ກຳລັງບັນທຶກ…';
+    const ok = await saveConfig(sd, sdQR);
+    btn.disabled = false; btn.textContent = 'ບັນທຶກການຕັ້ງຄ່າ';
+    if (!ok) return;
+    sd = clone(cfg); sdQR = shopQR;
+    dirty = false; leaveArmed = false; syncSaveBar();
+    toast('✓ ບັນທຶກແລ້ວ');
     if (!isOwner()) { openPos(); return; }
     renderSettings(); renderStaff();
   });
