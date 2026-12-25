@@ -10,10 +10,25 @@
   const kip = (n) => (n < 0 ? '−' : '') + '₭' + Math.round(Math.abs(n)).toLocaleString('en-US');
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  /* The public demo (GitHub Pages) saves nothing: settings and sales stay in memory and are gone when
+     the page closes or reloads. Anything an older demo saved in this browser is removed. */
+  const DEMO = /\.github\.io$/.test(location.hostname);
+  const memory = new Map();
+  const box = DEMO ? {
+    getItem: (k) => memory.has(k) ? memory.get(k) : null,
+    setItem: (k, v) => { memory.set(k, v); },
+    removeItem: (k) => { memory.delete(k); }
+  } : null;
+  const disk = () => box || localStorage;         // looked up on each use: a blocked localStorage throws
   const store = {
-    get(k, d) { try { const v = localStorage.getItem('dcs:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem('dcs:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+    get(k, d) { try { const v = disk().getItem('dcs:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { disk().setItem('dcs:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+    del(k) { disk().removeItem('dcs:' + k); }
   };
+  if (DEMO) {
+    try { Object.keys(localStorage).filter(k => k.startsWith('dcs:')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    try { indexedDB.deleteDatabase('duaychai-pos'); } catch (e) {}
+  }
   // drawn icons for controls (typed glyphs like − ✕ ⌫ fall back to another font)
   const ICON = {
     minus: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>',
@@ -61,7 +76,21 @@
   let shopQR = store.get('qr', null);            // data URL of the shop's LaoQR image
 
   /* ---------------- Sales database (IndexedDB on this device) ---------------- */
-  const db = (() => {
+  const demoDb = () => {                           // same calls as below, in memory
+    const sales = new Map(), expenses = new Map();
+    const range = (m, a, b) => [...m.values()].filter(x => x.day >= a && x.day <= b).map(clone);
+    return {
+      put: async (s) => { sales.set(s.id, clone(s)); },
+      byDay: async (day) => range(sales, day, day),
+      range: async (a, b) => range(sales, a, b),
+      all: async () => [...sales.values()].map(clone),
+      del: async (id) => { sales.delete(id); },
+      expPut: async (e) => { expenses.set(e.id, clone(e)); },
+      expRange: async (a, b) => range(expenses, a, b),
+      expDel: async (id) => { expenses.delete(id); }
+    };
+  };
+  const db = DEMO ? demoDb() : (() => {
     let opening = null;
     const open = () => opening || (opening = new Promise((res, rej) => {
       const r = indexedDB.open('duaychai-pos', 2);
@@ -90,7 +119,7 @@
     };
   })();
   // ask the browser to keep our data (an installed home-screen app is kept anyway)
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if (!DEMO && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   /* ---------------- State ---------------- */
   const state = {
@@ -173,7 +202,7 @@
     cfg.shop = Object.assign(clone(SHOP), r.config.shop || {});
     store.set('config', cfg);
     shopQR = r.qr || null;
-    if (shopQR) store.set('qr', shopQR); else try { localStorage.removeItem('dcs:qr'); } catch (e) {}
+    if (shopQR) store.set('qr', shopQR); else try { store.del('qr'); } catch (e) {}
     adoptNextNo(r.nextNo);
     forgetStaleOffline();
   }
@@ -182,7 +211,7 @@
       const r = await api('GET', 'images');
       Object.entries(r.images).forEach(([id, url]) => store.set('img:' + id, url));
       // photos removed on the server (back to the default) are forgotten on this iPad too
-      cfg.menu.forEach(m => { if (!r.images[m.id] && store.get('img:' + m.id, null)) try { localStorage.removeItem('dcs:img:' + m.id); } catch (e) {} });
+      cfg.menu.forEach(m => { if (!r.images[m.id] && store.get('img:' + m.id, null)) try { store.del('img:' + m.id); } catch (e) {} });
       if (!$('#screen-pos').hidden) renderCards();
     } catch (e) {}
   }
@@ -1831,7 +1860,7 @@
       const path = 'images/' + encodeURIComponent(id);
       if (cloud.on) await api(url ? 'PUT' : 'DELETE', path, url ? { data: url } : undefined);
       if (url) return store.set('img:' + id, url);
-      localStorage.removeItem('dcs:img:' + id); return true;
+      store.del('img:' + id); return true;
     } catch (e) { return false; }
   }
   $('#dish-save').addEventListener('click', () => {
@@ -1870,7 +1899,7 @@
     } else {
       if (!store.set('config', c)) { toast('ບັນທຶກບໍ່ສຳເລັດ (ພື້ນທີ່ເຕັມ)'); return false; }
       cfg = clone(c);
-      shopQR = qr; if (shopQR) store.set('qr', shopQR); else try { localStorage.removeItem('dcs:qr'); } catch (e) {}
+      shopQR = qr; if (shopQR) store.set('qr', shopQR); else try { store.del('qr'); } catch (e) {}
     }
     state.lines = state.lines.filter(l => itemById(l.id) && !itemById(l.id).off);   // drop lines for removed drinks
     return true;
@@ -1964,6 +1993,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 
   /* ---------------- Start ---------------- */
+  if (DEMO) $('#app-ver').textContent += ' · DEMO';
   renderStaff(); setPinMsg();
   $('#install-tip').hidden = !(isIOS && !standalone);
   // every time the app opens: PIN first (the last person is already picked)

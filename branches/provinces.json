@@ -1,0 +1,20 @@
+[
+  {"code": "VTE", "lo": "ນະຄອນຫຼວງວຽງຈັນ", "en": "Vientiane Capital", "iso": "LA-VT"},
+  {"code": "VTP", "lo": "ວຽງຈັນ", "en": "Vientiane Province", "iso": "LA-VI"},
+  {"code": "PSL", "lo": "ຜົ້ງສາລີ", "en": "Phongsaly", "iso": "LA-PH"},
+  {"code": "LNT", "lo": "ຫຼວງນ້ຳທາ", "en": "Luang Namtha", "iso": "LA-LM"},
+  {"code": "ODX", "lo": "ອຸດົມໄຊ", "en": "Oudomxay", "iso": "LA-OU"},
+  {"code": "BKO", "lo": "ບໍ່ແກ້ວ", "en": "Bokeo", "iso": "LA-BK"},
+  {"code": "LPB", "lo": "ຫຼວງພະບາງ", "en": "Luang Prabang", "iso": "LA-LP"},
+  {"code": "HPN", "lo": "ຫົວພັນ", "en": "Houaphanh", "iso": "LA-HO"},
+  {"code": "XYB", "lo": "ໄຊຍະບູລີ", "en": "Xayaboury", "iso": "LA-XA"},
+  {"code": "XKH", "lo": "ຊຽງຂວາງ", "en": "Xiengkhouang", "iso": "LA-XI"},
+  {"code": "XSB", "lo": "ໄຊສົມບູນ", "en": "Xaisomboun", "iso": "LA-XS"},
+  {"code": "BLX", "lo": "ບໍລິຄຳໄຊ", "en": "Bolikhamxay", "iso": "LA-BL"},
+  {"code": "KMN", "lo": "ຄຳມ່ວນ", "en": "Khammouane", "iso": "LA-KH"},
+  {"code": "SVK", "lo": "ສະຫວັນນະເຂດ", "en": "Savannakhet", "iso": "LA-SV"},
+  {"code": "SLV", "lo": "ສາລະວັນ", "en": "Salavan", "iso": "LA-SL"},
+  {"code": "SKG", "lo": "ເຊກອງ", "en": "Sekong", "iso": "LA-XE"},
+  {"code": "CPS", "lo": "ຈຳປາສັກ", "en": "Champasak", "iso": "LA-CH"},
+  {"code": "ATP", "lo": "ອັດຕະປື", "en": "Attapeu", "iso": "LA-AT"}
+]
